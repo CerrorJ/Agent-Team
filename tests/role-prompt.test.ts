@@ -47,3 +47,29 @@ test('旧Run和空要求保持原提示；新要求只读取执行快照，角�
     database.close()
   }
 })
+
+test('新 Run 的退回意见保留原文，但历史审批不能作为本次决定', () => {
+  const { database, run } = workspaceFixture()
+  try {
+    const feedback = '前次飞书审批已确认，同一 Run 续接后缺少文件。'
+
+    const retry = {
+      ...run,
+      attempt: 2,
+      retryOfRunId: run.id,
+      feedbackSnapshot: feedback,
+    }
+
+    const prompt = executionPrompt(retry)
+    assert.match(
+      prompt,
+      /此前退回意见：前次飞书审批已确认，同一 Run 续接后缺少文件。/,
+    )
+    assert.match(prompt, /本次是新的 Run，不是此前 Run 的续接/)
+    assert.match(prompt, /此前的审批、确认和人工答复仅属于原 Run/)
+    assert.match(prompt, /必须为本次 Run 重新请求并等待有效决定/)
+    assert.doesNotMatch(executionPrompt(run), /本次是新的 Run/)
+  } finally {
+    database.close()
+  }
+})

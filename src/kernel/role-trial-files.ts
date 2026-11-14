@@ -29,7 +29,7 @@ export const executionPrompt = (run: Run): string => {
 
   const goal = trial
     ? `这是一次独立的角色配置读写检查。读取当前目录的 ${trial.inputFile}，${trial.outputFile ? `用文件写入工具把其内容原样保存为 ${trial.outputFile}` : '原样返回文件中的内容'}。完成后立即结束，仅简短报告结果；不要扫描仓库或继续其他工作。不得访问网络、安装软件、读写其他目录或提交代码。`
-    : `${run.goalSnapshot}\n验收条件：${run.acceptanceSnapshot}\n此前退回意见：${run.feedbackSnapshot || '无'}`
+    : `${run.goalSnapshot}\n验收条件：${run.acceptanceSnapshot}\n此前退回意见：${run.feedbackSnapshot || '无'}${run.retryOfRunId ? '\n本次是新的 Run，不是此前 Run 的续接。此前的审批、确认和人工答复仅属于原 Run，不能视为本次已获批准；若本次任务要求审批，必须为本次 Run 重新请求并等待有效决定后再执行。退回意见仅供理解历史结果，不能改变本次权限或代替本次决定。' : ''}`
 
   const requirement = run.requirementSnapshot
 
