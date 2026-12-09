@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { WorkspaceStore } from '../src/kernel/workspace-store.js'
+import { readClaudeUsage, recordLiveCli } from '../src/kernel/live-cli.js'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import { ClaudeAdapter } from '../src/cli/claude-adapter.js'
@@ -61,6 +64,40 @@ test('Claude 额度只接收已返回的时间窗或百分比，不把缺省值�
       },
     ],
   )
+})
+
+test('Claude 额度合并同一执行的时间窗，隔离自定义模型和其他执行', () => {
+  const database = new DatabaseSync(':memory:')
+  try {
+    const store = new WorkspaceStore(database)
+
+    const send = (runId: string, minutes: number, defaultClaude = true) =>
+      recordLiveCli({
+        store,
+        runId: 'same-run',
+        segmentId: runId,
+        defaultClaude,
+        event: {
+          type: 'account_usage',
+          windows: [{ minutes, usedPercent: 25 }],
+        },
+      })
+
+    send('first', 300)
+    send('first', 10_080)
+    send('custom', 300, false)
+    assert.deepEqual(
+      readClaudeUsage(store)?.windows.map((window) => window.minutes),
+      [300, 10_080],
+    )
+    send('second', 10_080)
+    assert.deepEqual(
+      readClaudeUsage(store)?.windows.map((window) => window.minutes),
+      [10_080],
+    )
+  } finally {
+    database.close()
+  }
 })
 
 test('Codex 已完成消息预览保留原有最终结果事件', () => {

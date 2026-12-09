@@ -14,7 +14,7 @@ interface Preview extends RunPreview {
 
 interface LiveCli {
   drafts: Map<string, Preview>
-  claudeUsage?: CliUsage
+  claudeUsage?: { segmentId: string; usage: CliUsage }
 }
 
 const ephemeral = new WeakMap<WorkspaceStore, LiveCli>()
@@ -34,7 +34,12 @@ export const readRunPreview = (
 ): RunPreview | null => {
   const run = store.get('runs', id, runSchema)
   const preview = liveCli(store).drafts.get(id)
-  if (run.status !== 'running' || !preview?.text.trim()) return null
+  if (
+    run.status !== 'running' ||
+    run.processState !== 'active' ||
+    !preview?.text.trim()
+  )
+    return null
   return { text: preview.text, truncated: preview.truncated }
 }
 
@@ -43,11 +48,12 @@ export const clearRunPreview = (store: WorkspaceStore, id: string) => {
 }
 
 export const readClaudeUsage = (store: WorkspaceStore): CliUsage | null =>
-  liveCli(store).claudeUsage ?? null
+  liveCli(store).claudeUsage?.usage ?? null
 
 export const recordLiveCli = (input: {
   store: WorkspaceStore
   runId: string
+  segmentId: string
   event: CliEvent
   defaultClaude: boolean
 }): boolean => {
@@ -65,9 +71,34 @@ export const recordLiveCli = (input: {
       observedAt: new Date().toISOString(),
     })
 
-    if (usage.success && usage.data) liveCli(store).claudeUsage = usage.data
+    if (usage.success && usage.data)
+      rememberClaudeUsage(liveCli(store), input.segmentId, usage.data)
   }
   return true
+}
+
+/** 同一进程可能分别回报 5 小时与 7 天。不同执行之间不拼接账户数据。 */
+const rememberClaudeUsage = (
+  state: LiveCli,
+  segmentId: string,
+  usage: CliUsage,
+) => {
+  const prior =
+    state.claudeUsage?.segmentId === segmentId
+      ? state.claudeUsage.usage.windows
+      : []
+
+  const windows = new Map(
+    [...prior, ...usage.windows].map((window) => [window.minutes, window]),
+  )
+
+  state.claudeUsage = {
+    segmentId,
+    usage: {
+      ...usage,
+      windows: [...windows.values()].sort((a, b) => a.minutes - b.minutes),
+    },
+  }
 }
 
 const updatePreview = (

@@ -43,7 +43,7 @@ export const buildRunCliOptions = (input: {
       const defaultClaude =
         run.roleSnapshot.cli === 'claude' && runtime.environment !== 'isolated'
 
-      if (!recordLiveCli({ store, runId, event, defaultClaude }))
+      if (!recordLiveCli({ store, runId, segmentId, event, defaultClaude }))
         recordActivity({ store, runId, event, controller })
     },
     onProcessStart: (pid) =>
