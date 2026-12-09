@@ -3,13 +3,16 @@ import { randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
 import {
   taskTimelinePageSchema,
+  runSchema,
   type TaskTimelineInput,
 } from '../src/kernel/protocol.js'
 import type { EmbeddedKernel } from '../src/kernel/kernel.js'
 import { teamFixture, teamPlan, acceptTask } from './helpers/team-fixture.js'
 import { waitForRun } from './helpers/local-kernel-fixture.js'
+import { WorkspaceStore } from '../src/kernel/workspace-store.js'
 
 const timeline = async (kernel: EmbeddedKernel, input: TaskTimelineInput) => {
   const response = await kernel.dispatch({
@@ -149,7 +152,34 @@ test('团队时间线按绑定任务分页回放，交付应用使用真实工�
       ),
     )
     assert.deepEqual(await fixture.snapshot(), beforeRead)
+    recordPreparationRecovery(fixture.dataDirectory, input.sequence)
+    const recovered = (await timeline(fixture.kernel, { taskId })).events[0]
+    assert.equal(recovered?.kind, 'run_state')
+    assert.equal(recovered.processState, 'uncertain')
   } finally {
     await fixture.cleanup()
   }
 })
+
+const recordPreparationRecovery = (
+  directory: string,
+  sequence: number,
+): void => {
+  const database = new DatabaseSync(join(directory, 'kernel.sqlite'))
+  try {
+    const row = database
+      .prepare('SELECT data FROM workspace_events WHERE sequence=?')
+      .get(sequence)
+
+    const preparing = runSchema.parse(JSON.parse(String(row?.data)))
+    // 从本次实际写入的准备快照构造崩溃恢复事件，仅修改该隔离测试库。
+    new WorkspaceStore(database, { initialize: false }).event('run.changed', {
+      ...preparing,
+      version: preparing.version + 1,
+      processState: 'uncertain',
+      failureCode: 'STATE_UNCERTAIN',
+    })
+  } finally {
+    database.close()
+  }
+}
