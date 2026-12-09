@@ -20,18 +20,14 @@ export const updateTaskRunInput = (
   const task = store.get('tasks', command.taskId, taskSchema)
   const { supplement, modelProfileRef } = command
 
-  const existing = task.supplements?.find(
-    (entry) => entry.id === supplement?.id,
-  )
-
-  if (existing) {
-    if (existing.text !== supplement?.text)
-      throw new Error('IDEMPOTENCY_CONFLICT')
-
+  const existing = hasSavedSupplement(task, supplement)
+  if (existing && !newModelSelection(task, modelProfileRef))
     return { id: task.id }
-  }
 
-  assertTaskInputEditable(task, command)
+  // 回执丢失后可能在同一条已保存消息上改选模型，仍需验证最新版本且只能更新模型。
+  const newSupplement = existing ? undefined : supplement
+
+  assertTaskInputEditable(task, { ...command, supplement: newSupplement })
   if (modelProfileRef) {
     const role = store.get('role_versions', task.roleId, roleVersionSchema)
 
@@ -41,11 +37,11 @@ export const updateTaskRunInput = (
   store.updateTask({
     ...task,
     version: task.version + 1,
-    ...(supplement
+    ...(newSupplement
       ? {
           supplements: [
             ...(task.supplements ?? []),
-            { ...supplement, createdAt: new Date().toISOString() },
+            { ...newSupplement, createdAt: new Date().toISOString() },
           ],
         }
       : {}),
@@ -55,6 +51,28 @@ export const updateTaskRunInput = (
   })
 
   return { id: task.id }
+}
+
+const hasSavedSupplement = (
+  task: Task,
+  supplement: TaskUpdateRunInput['supplement'],
+): boolean => {
+  if (!supplement) return false
+  const existing = task.supplements?.find((entry) => entry.id === supplement.id)
+
+  if (!existing) return false
+  if (existing.text !== supplement.text) throw new Error('IDEMPOTENCY_CONFLICT')
+  return true
+}
+
+const newModelSelection = (
+  task: Task,
+  next: TaskUpdateRunInput['modelProfileRef'],
+): boolean => {
+  if (next === undefined) return false
+  const prior = task.runModelProfileRef
+
+  return prior?.id !== next?.id || prior?.version !== next?.version
 }
 
 const assertTaskInputEditable = (

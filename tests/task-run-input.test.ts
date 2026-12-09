@@ -113,13 +113,26 @@ test('任务补充与同 CLI 模型按 Run 固定，旧执行、角色配置和�
       type: 'task.updateRunInput',
       taskId,
       expectedVersion: task.version,
-      supplement: { id: randomUUID(), text: '只供下次执行的补充' },
+      supplement: update.supplement,
       modelProfileRef: null,
+    })
+
+    const reset = (await fixture.snapshot()).tasks.find(
+      (item) => item.id === taskId,
+    )!
+
+    assert.equal(reset.runModelProfileRef, null)
+    assert.equal(reset.supplements?.length, 1)
+    await fixture.command({
+      type: 'task.updateRunInput',
+      taskId,
+      expectedVersion: reset.version,
+      supplement: { id: randomUUID(), text: '只供下次执行的补充' },
     })
     await fixture.command({
       type: 'delivery.accept',
       deliveryId: delivery.id,
-      expectedTaskVersion: task.version + 1,
+      expectedTaskVersion: reset.version + 1,
       decision: 'returned',
       reason: '核验下次执行的输入',
     })
