@@ -103,6 +103,7 @@ const projectEvent = (
 const runEvent = (base: TimelineBase, run: Run): TaskTimelineEvent => {
   if (
     run.status === 'preparing' &&
+    !run.continuation &&
     run.inputTree &&
     run.inputDeliveryIds?.length
   )

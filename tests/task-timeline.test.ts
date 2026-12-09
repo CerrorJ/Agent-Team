@@ -38,6 +38,18 @@ test('团队时间线按绑定任务分页回放，交付应用使用真实工�
       })
     }
 
+    if (step === 'b' && !options.sessionId) {
+      return {
+        answer: '',
+        sessionId: randomUUID(),
+        humanRequest: {
+          kind: 'plan',
+          title: '下游方案',
+          summary: '审批后继续交付',
+        },
+      }
+    }
+
     writeFileSync(join(options.cwd, `${step}.txt`), `${step}\n`)
     return { answer: '不随时间线传输的交付正文' }
   })
@@ -65,6 +77,22 @@ test('团队时间线按绑定任务分页回放，交付应用使用真实工�
     )
     const upstream = await acceptTask(fixture, source.taskId)
 
+    assert.equal(
+      (await waitForRun(fixture.kernel, downstream.id)).status,
+      'waiting_approval',
+    )
+
+    const request = (await fixture.snapshot()).humanRequests.find(
+      (item) => item.runId === downstream.id,
+    )!
+
+    await fixture.command({
+      type: 'human.resolve',
+      requestId: request.id,
+      expectedVersion: request.version,
+      expectedDigest: request.digest,
+      response: { decision: 'approved' },
+    })
     assert.equal(
       (await waitForRun(fixture.kernel, downstream.id)).status,
       'succeeded',
@@ -98,6 +126,10 @@ test('团队时间线按绑定任务分页回放，交付应用使用真实工�
     )
     const input = events.find((event) => event.kind === 'inputs_applied')
 
+    assert.equal(
+      events.filter((event) => event.kind === 'inputs_applied').length,
+      1,
+    )
     assert.equal(input?.kind, 'inputs_applied')
     assert.deepEqual(input.deliveryIds, [upstream.id])
     assert.equal(input.runId, downstream.id)
