@@ -23,7 +23,7 @@ export class RoleFeishuStore {
       LEFT JOIN role_feishu_messages m ON m.run_id=r.id AND m.binding_id=?
       WHERE json_extract(r.data,'$.roleSnapshot.feishuBinding.id')=?
         AND json_extract(r.data,'$.purpose') IS NOT 'role_trial'
-        AND e.type!='run.activity'
+        AND e.type NOT IN ('run.activity', 'task.run_input_changed')
         AND (?=0 OR m.message_id IS NOT NULL OR m.create_started_at IS NULL OR m.create_started_at>=?)
       GROUP BY r.id HAVING MAX(e.sequence)>COALESCE(m.sequence,0)
       ORDER BY sequence`,

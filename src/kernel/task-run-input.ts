@@ -34,21 +34,24 @@ export const updateTaskRunInput = (
     resolveTaskModel(store, modelProfileRef, role.cli)
   }
 
-  store.updateTask({
-    ...task,
-    version: task.version + 1,
-    ...(newSupplement
-      ? {
-          supplements: [
-            ...(task.supplements ?? []),
-            { ...newSupplement, createdAt: new Date().toISOString() },
-          ],
-        }
-      : {}),
-    ...(modelProfileRef === undefined
-      ? {}
-      : { runModelProfileRef: modelProfileRef }),
-  })
+  store.updateTask(
+    {
+      ...task,
+      version: task.version + 1,
+      ...(newSupplement
+        ? {
+            supplements: [
+              ...(task.supplements ?? []),
+              { ...newSupplement, createdAt: new Date().toISOString() },
+            ],
+          }
+        : {}),
+      ...(modelProfileRef === undefined
+        ? {}
+        : { runModelProfileRef: modelProfileRef }),
+    },
+    'task.run_input_changed',
+  )
 
   return { id: task.id }
 }

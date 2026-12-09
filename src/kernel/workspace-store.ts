@@ -105,13 +105,21 @@ export class WorkspaceStore {
     this.event('task.created', task)
   }
 
-  updateTask(task: Task): void {
+  updateTask(
+    task: Task,
+    event: 'task.changed' | 'task.run_input_changed' = 'task.changed',
+  ): void {
     const result = this.database
       .prepare('UPDATE tasks SET version=?,data=? WHERE id=? AND version=?')
       .run(task.version, JSON.stringify(task), task.id, task.version - 1)
 
     if (result.changes !== 1) throw new Error('VERSION_CONFLICT: 任务已被修改')
-    this.event('task.changed', task)
+    if (event === 'task.run_input_changed') {
+      // 补充正文已在 Task 中保存；游标事件只携带身份与版本。
+      this.event(event, { id: task.id, version: task.version })
+      return
+    }
+    this.event(event, task)
   }
 
   addRun(run: Run): void {
@@ -198,7 +206,7 @@ export class WorkspaceStore {
         new Date().toISOString(),
         JSON.stringify(object),
       )
-    if (type !== 'run.activity')
+    if (type !== 'run.activity' && type !== 'task.run_input_changed')
       this.database
         .prepare('INSERT INTO notification_outbox(event_id) VALUES(?)')
         .run(eventId)

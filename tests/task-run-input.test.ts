@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import type { BusinessCommand } from '../src/kernel/business-contracts.js'
 import {
@@ -68,6 +70,7 @@ test('任务补充与同 CLI 模型按 Run 固定，旧执行、角色配置和�
     await fixture.command(update, key)
     await fixture.command(update, key)
     await fixture.command(update)
+    assertLocalInputEvent(fixture.dataDirectory, taskId)
     await assert.rejects(
       fixture.command({
         ...update,
@@ -162,3 +165,25 @@ test('任务补充与同 CLI 模型按 Run 固定，旧执行、角色配置和�
     await fixture.cleanup()
   }
 })
+
+const assertLocalInputEvent = (dataDirectory: string, taskId: string) => {
+  const database = new DatabaseSync(join(dataDirectory, 'kernel.sqlite'), {
+    readOnly: true,
+  })
+
+  try {
+    const event = database
+      .prepare(
+        `SELECT e.data, o.event_id AS notification
+       FROM workspace_events e LEFT JOIN notification_outbox o ON e.id=o.event_id
+       WHERE e.aggregate_id=? AND e.type='task.run_input_changed'`,
+      )
+      .get(taskId)
+
+    assert.ok(event)
+    assert.deepEqual(JSON.parse(String(event.data)), { id: taskId, version: 2 })
+    assert.equal(event.notification, null)
+  } finally {
+    database.close()
+  }
+}
