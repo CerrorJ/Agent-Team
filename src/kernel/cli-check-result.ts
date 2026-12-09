@@ -1,5 +1,7 @@
 import type { CliCheckInput, CliCheckResult } from './cli-check-contracts.js'
 import { cliCheckResultSchema } from './cli-check-contracts.js'
+import { readCodexUsage } from './codex-usage-probe.js'
+import type { CliUsage } from './live-cli-contracts.js'
 
 export interface CliProbeOutcome {
   exitCode: number | null
@@ -27,6 +29,12 @@ const classify = (input: CliCheckInput, outcome: CliProbeOutcome) => {
     return { state: 'uncertain', code: 'CLI_CHECK_STOP_UNCERTAIN' }
   if (outcome.failure) return failureResult(outcome.failure)
   if (input.check === 'version') return readVersion(input.cli, outcome)
+  if (input.check === 'usage')
+    return usageState(
+      outcome.exitCode === 0
+        ? readCodexUsage(outcome.output, new Date().toISOString())
+        : undefined,
+    )
   else {
     const signedIn = readSignIn(input.cli, outcome)
     if (signedIn !== undefined)
@@ -36,6 +44,24 @@ const classify = (input: CliCheckInput, outcome: CliProbeOutcome) => {
   }
   return { state: 'failed', code: 'CLI_CHECK_OUTPUT_INVALID' }
 }
+
+export const claudeUsageCheckResult = (
+  usage: CliUsage | null,
+): CliCheckResult =>
+  cliCheckResultSchema.parse({
+    cli: 'claude',
+    check: 'usage',
+    checkedAt: new Date().toISOString(),
+    processState: 'confirmed_ended',
+    accountScope: 'cli-default-account',
+    modelConnection: 'unverified',
+    ...usageState(usage ?? undefined),
+  })
+
+const usageState = (usage: CliUsage | undefined) =>
+  usage
+    ? { state: 'passed', code: 'CLI_USAGE_READ', usage }
+    : { state: 'unavailable', code: 'CLI_USAGE_UNAVAILABLE' }
 
 const readSignIn = (cli: CliCheckInput['cli'], outcome: CliProbeOutcome) => {
   if (cli === 'codex') return readCodexSignIn(outcome)

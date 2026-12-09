@@ -1,3 +1,6 @@
+import { readClaudeUsage, readRunPreview } from './live-cli.js'
+import { claudeUsageCheckResult } from './cli-check-result.js'
+import type { CliCheckInput } from './cli-check-contracts.js'
 import { KernelJournal } from './journal.js'
 import { WorkspaceStore } from './workspace-store.js'
 import { WorkspaceService } from './workspace-service.js'
@@ -147,15 +150,23 @@ export class EmbeddedKernel {
     if (isMaintenanceRequest(request)) return this.maintenance.dispatch(request)
     if (request.method === 'workspace.preflight')
       return inspectTaskPreflight(this.store, request.input)
+    if (request.method === 'workspace.runPreview')
+      return readRunPreview(this.store, request.id)
     if (request.method === 'workspace.taskTimeline')
       return taskTimelinePage(this.store, request.input)
     if (request.method === 'workspace.project.inspect')
       return inspectProject(this.store, request.input.projectId)
     if (request.method === 'kernel.cliCheck')
-      return this.cliInspection.inspect(request.input)
+      return this.inspectCli(request.input)
     if (request.method.startsWith('feishu.'))
       return this.channelRequest(request)
     return this.execute(request)
+  }
+
+  private inspectCli(input: CliCheckInput) {
+    if (input.cli === 'claude' && input.check === 'usage')
+      return claudeUsageCheckResult(readClaudeUsage(this.store))
+    return this.cliInspection.inspect(input)
   }
 
   private execute(

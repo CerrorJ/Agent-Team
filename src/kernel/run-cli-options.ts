@@ -7,6 +7,7 @@ import type { executionModel } from './model-runtime.js'
 import { executionPrompt } from './role-trial-files.js'
 import { runInputContext } from './run-inputs.js'
 import { runSkillContext } from './run-skills.js'
+import { recordLiveCli } from './live-cli.js'
 
 /** 每段使用固定Run快照，进程证据只写入当前段，不回写已结束的历史段。 */
 export const buildRunCliOptions = (input: {
@@ -36,7 +37,15 @@ export const buildRunCliOptions = (input: {
       'mcp__agent_team__request_approval',
       'mcp__agent_team__request_plan_review',
     ],
-    onEvent: (event) => recordActivity({ store, runId, event, controller }),
+    onEvent: (event) => {
+      if (controller.signal.aborted) return
+
+      const defaultClaude =
+        run.roleSnapshot.cli === 'claude' && runtime.environment !== 'isolated'
+
+      if (!recordLiveCli({ store, runId, event, defaultClaude }))
+        recordActivity({ store, runId, event, controller })
+    },
     onProcessStart: (pid) =>
       recordProcess({ store, segmentId, pid, controller }),
     onProcessStop: (report) => recordStop({ store, runId, controller, report }),

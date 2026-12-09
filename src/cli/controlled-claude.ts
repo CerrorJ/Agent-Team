@@ -38,6 +38,7 @@ export const controlledClaudeArgs = (input: {
     '--output-format',
     'stream-json',
     '--verbose',
+    '--include-partial-messages',
   ]
 
   if (input.policy.humanRequests)

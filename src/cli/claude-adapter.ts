@@ -1,3 +1,4 @@
+import { claudeLiveEvents } from './claude-live-events.js'
 import { promptInputForPlatform } from './types.js'
 import { parseStructuredHumanOutput } from './structured-human-output.js'
 import {
@@ -28,6 +29,9 @@ import {
 interface ClaudeEvent {
   type?: unknown
   subtype?: unknown
+  event?: unknown
+  parent_tool_use_id?: unknown
+  rate_limit_info?: unknown
   model?: unknown
   is_error?: unknown
   result?: unknown
@@ -269,6 +273,12 @@ export class ClaudeAdapter implements CliAdapter {
           : []),
       ]
     }
+    if (
+      this.controlledPolicy &&
+      (event.type === 'stream_event' || event.type === 'rate_limit_event')
+    )
+      return claudeLiveEvents(event)
+
     if (event.type === 'assistant') {
       // 某些 CLI 将后端拒绝放在带 error 字段的 assistant 事件，而非 result.is_error。
       if (event.error !== undefined && event.error !== null) {

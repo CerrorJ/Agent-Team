@@ -30,6 +30,12 @@ export const promptInputForPlatform = (
   platform: NodeJS.Platform,
 ): CliPromptInput => (platform === 'win32' ? 'stdin' : 'argument')
 
+export interface AccountUsageWindow {
+  minutes: number
+  usedPercent: number
+  resetsAt?: number
+}
+
 export interface CliRunStats {
   durationMs?: number
   turns?: number
@@ -69,6 +75,12 @@ export type CliEvent =
   | { type: 'tool_end'; toolUseId: string; failed: boolean }
   | { type: 'context'; usedTokens: number }
   | { type: 'stats'; stats: CliRunStats }
+  | {
+      type: 'assistant_preview'
+      mode: 'append' | 'replace' | 'boundary'
+      text: string
+    }
+  | { type: 'account_usage'; windows: AccountUsageWindow[] }
   | {
       type: 'tool_call'
       toolUseId: string

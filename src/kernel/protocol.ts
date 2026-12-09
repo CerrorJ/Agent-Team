@@ -21,9 +21,10 @@ export * from './backup-contracts.js'
 export * from './diagnostic-contracts.js'
 export * from './task-run-input-contracts.js'
 export * from './task-timeline-contracts.js'
+export * from './live-cli-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
-export const KERNEL_VERSION = '0.15.0'
+export const KERNEL_VERSION = '0.16.0'
 export const DATA_SCHEMA_VERSION = 13
 
 const requestBase = {
@@ -130,6 +131,13 @@ export const requestSchema = z.discriminatedUnion('method', [
     .object({
       ...requestBase,
       method: z.literal('workspace.run'),
+      id: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('workspace.runPreview'),
       id: z.string().uuid(),
     })
     .strict(),

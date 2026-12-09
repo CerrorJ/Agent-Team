@@ -1,11 +1,12 @@
 import type { ChildProcessByStdio } from 'node:child_process'
-import type { Readable } from 'node:stream'
+import type { Readable, Writable } from 'node:stream'
 import { spawnCli } from '../cli/spawn-cli.js'
 import { terminateCli } from '../cli/process-stop.js'
 import type { CliCheckInput } from './cli-check-contracts.js'
 import type { CliProbeOutcome } from './cli-check-result.js'
+import { requestCodexUsage, startCodexUsageProbe } from './codex-usage-probe.js'
 
-type ProbeChild = ChildProcessByStdio<null, Readable, Readable>
+type ProbeChild = ChildProcessByStdio<Writable | null, Readable, Readable>
 export interface CliProbeSession {
   result: Promise<CliProbeOutcome>
   stop: () => Promise<boolean>
@@ -19,6 +20,8 @@ export interface CliProbeOptions {
 }
 
 const startChild = (input: CliCheckInput, cwd: string): ProbeChild => {
+  if (input.check === 'usage') return startCodexUsageProbe(cwd)
+
   const args =
     input.check === 'version'
       ? ['--version']
@@ -36,7 +39,10 @@ export const startCliProbe = (
 ): CliProbeSession => {
   try {
     const child = (options.spawn ?? startChild)(input, options.cwd)
-    return new ProbeTracker(child, options)
+    const tracker = new ProbeTracker(child, options, input.check !== 'usage')
+    if (input.check === 'usage' && child.stdin)
+      requestCodexUsage({ stdin: child.stdin, stdout: child.stdout })
+    return tracker
   } catch {
     options.onEnded()
     return {
@@ -66,6 +72,7 @@ class ProbeTracker implements CliProbeSession {
   constructor(
     private readonly child: ProbeChild,
     private readonly options: CliProbeOptions,
+    captureStderr: boolean,
   ) {
     this.result = new Promise((resolve) => {
       this.complete = resolve
@@ -74,7 +81,9 @@ class ProbeTracker implements CliProbeSession {
       void this.interrupt('timeout')
     }, options.timeoutMs ?? 10_000)
     child.stdout.on('data', (chunk: Buffer) => this.receive(chunk))
-    child.stderr.on('data', (chunk: Buffer) => this.receive(chunk))
+    if (captureStderr)
+      child.stderr.on('data', (chunk: Buffer) => this.receive(chunk))
+    else child.stderr.resume()
     child.once('error', () => this.errored())
     child.once('close', (code) => {
       // 请求终止后的root close不能掩盖整树终止失败；保留未知并阻止退出成功。

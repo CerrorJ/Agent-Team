@@ -19,5 +19,5 @@ The scheduled OpenWiki GitHub Actions workflow refreshes the repository wiki. Do
 - 适量中文注释解释公共接口、事务/锁、状态机、恢复和平台差异的原因与边界，不逐行翻译直白代码；遵循单一职责、可读性与明确副作用边界。
 - 联动新增代码按纬舟开发规范控制规模：普通源码最多 300 有效行且 500 物理行，函数最多 50 有效行，嵌套最多 3 层、圈复杂度最多 10、参数最多 4 个。测试/生成代码有精确例外；历史大文件按基线和修改范围渐进治理，不做无关全仓重构。
 - 保证数据库命令与事件/幂等回执的事务原子性；文件更新和安装先验证再切换。跨进程、网络与两仓提交通过幂等、对账、补偿和兼容发布衔接，不能假定天然原子。
-- 架构与详细规范：[纬舟内核集成方案](https://github.com/CerrorJ/weftpilot/blob/main/docs/architecture/kernel-integration.md)、[开发规范](https://github.com/CerrorJ/weftpilot/blob/main/docs/development/standards.md)。当前架构/规范整理在设计设备完成，正式业务开发由另一台设备的 Codex 按用户开发指令开展。
+- 架构与详细规范：[Linepin 内核集成方案](https://github.com/CerrorJ/linepin/blob/main/docs/architecture/kernel-integration.md)、[开发规范](https://github.com/CerrorJ/linepin/blob/main/docs/development/standards.md)。当前架构/规范整理在设计设备完成，正式业务开发由另一台设备的 Codex 按用户开发指令开展。
 - 同步改源码不等于切换生产服务，不默认修改真实配置、凭据、运行数据或飞书应用。OpenWiki 生成区保持由工作流维护，不手工改写。

@@ -326,7 +326,12 @@ export class CodexAdapter implements CliAdapter {
       item.type === 'agent_message' &&
       typeof item.text === 'string'
     ) {
-      return [{ type: 'result', answer: item.text }]
+      const result: CliEvent = { type: 'result', answer: item.text }
+      if (!this.controlledPolicy) return [result]
+      return [
+        { type: 'assistant_preview', mode: 'replace', text: item.text },
+        result,
+      ]
     }
     if (typeof item.id !== 'string') return []
     const tool = toolInfo(item)

@@ -1,10 +1,11 @@
 import { z } from 'zod'
+import { cliUsageSchema } from './live-cli-contracts.js'
 
 /** 仅允许内置的只读命令；渠道不能提交命令参数、环境变量、路径或登录凭据。 */
 export const cliCheckInputSchema = z
   .object({
     cli: z.enum(['codex', 'claude']),
-    check: z.enum(['version', 'sign-in']),
+    check: z.enum(['version', 'sign-in', 'usage']),
   })
   .strict()
 
@@ -21,6 +22,8 @@ export const cliCheckResultSchema = z
     ]),
     code: z.enum([
       'CLI_VERSION_READ',
+      'CLI_USAGE_READ',
+      'CLI_USAGE_UNAVAILABLE',
       'CLI_SIGNED_IN',
       'CLI_SIGNED_OUT',
       'CLI_UNAVAILABLE',
@@ -35,6 +38,7 @@ export const cliCheckResultSchema = z
       .regex(/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/)
       .max(64)
       .optional(),
+    usage: cliUsageSchema.optional(),
     processState: z.enum(['confirmed_ended', 'uncertain']),
     accountScope: z.literal('cli-default-account'),
     modelConnection: z.literal('unverified'),

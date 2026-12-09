@@ -15,6 +15,7 @@ import { captureRunInputs, runInputPatches } from './run-inputs.js'
 import { finishRun } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
+import { clearRunPreview } from './live-cli.js'
 import { buildRunCliOptions } from './run-cli-options.js'
 import { prepareRunSkills, verifyRunSkills } from './run-skills.js'
 
@@ -66,6 +67,8 @@ export const executeQueuedRun = async (
         : 'CLI_EXECUTION_FAILED'
 
     finishRun({ store, runId, failureCode })
+  } finally {
+    clearRunPreview(store, runId)
   }
 }
 
