@@ -85,6 +85,7 @@ const configurationSummary = ({
   role: roleSummary(roleSnapshot),
   requirementRef: task.requirementRef ?? null,
   feedback: feedbackSnapshot,
+  ...(task.supplements?.length ? { supplements: task.supplements } : {}),
 })
 
 const configurationChecks = (

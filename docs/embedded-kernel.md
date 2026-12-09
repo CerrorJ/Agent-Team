@@ -4,7 +4,7 @@
 其入口、配置及生产数据未迁移。嵌入入口不加载该配置；飞书只通过另行显式绑定的专用应用连接，不自动连接已有服务。
 
 `createKernel({dataDirectory, sourceCommit, onEvent})` 显式打开独立 SQLite 数据目录。
-协议 1、schema 8（确切内核版本及提交见 manifest.json）；支持 handshake、health、events、shutdown，
+协议 1、schema 13（确切内核版本及提交见 manifest.json）；支持 handshake、health、events、shutdown，
 以及 workspace.snapshot / command / run / delivery。项目、角色版本、Task/Run、
 Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象版本和依赖团队已接入共享入口。
 三类人工请求、同 Run 新段续接与飞书渠道适配已加入；真实飞书租户仍待专用凭据验证，不能以端口测试代替。
@@ -28,3 +28,5 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.8.0新增固定`kernel.cliCheck`版本/默认CLI账户状态检查；不调用模型、不自动登录，也不写角色就绪证明，详见[CLI检查边界](cli-inspection.md)。探针输出脱敏、限时限量及活内核内的进程归属/退出守卫不等于跨崩溃恢复，后者仍待补充。
 
 0.9.0新增`role.copy`，事务内复制确切当前配置为独立未启用草稿；不继承试运行、Run或渠道身份，详见[复制边界](role-copy.md)。旧Role/Run格式和schema8保持；复制不调用Git、CLI或网络。
+
+0.14.0 新增 `task.updateRunInput`。任务保存用户补充与同 CLI 的指定模型配置版本，预检和新 Run 固定同一份输入。运行中可以保存给下次，现有 Run 和审批续接保留原快照。schema 13 只扩展 JSON 读取门禁，保留旧记录与 schema 12 备份读取能力。

@@ -20,6 +20,7 @@ import { FeishuStore } from './feishu-store.js'
 import { SkillStore, type SkillCommand } from './skill-store.js'
 import { SkillRuntime } from './skill-runtime.js'
 import type { SkillFetch } from './skill-download.js'
+import { updateTaskRunInput } from './task-run-input.js'
 
 export interface CommandOutcome {
   id: string
@@ -108,6 +109,8 @@ export class WorkspaceService {
       return () => new SkillStore(store).command(command as SkillCommand)
     if (command.type === 'feishu.save')
       return () => new FeishuStore(store).save(command)
+    if (command.type === 'task.updateRunInput')
+      return () => updateTaskRunInput(store, command)
     if (isProductCommand(command))
       return () => saveProductObject({ store, command })
     if (isRoleLifecycleCommand(command))

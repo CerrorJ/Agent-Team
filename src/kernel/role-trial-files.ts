@@ -41,7 +41,17 @@ export const executionPrompt = (run: Run): string => {
 
   const requirements = trial ? '' : roleExpectations(role)
 
-  return `职责：${role.responsibility}${requirements}\n任务：${goal}${context}${trial ? '' : projectContext(run)}`
+  return `职责：${role.responsibility}${requirements}\n任务：${goal}${context}${trial ? '' : projectContext(run) + supplementContext(run)}`
+}
+
+const supplementContext = (run: Run): string => {
+  if (!run.supplementSnapshot?.length) return ''
+
+  const notes = run.supplementSnapshot.map(
+    (entry, index) => `${index + 1}. ${entry.text}`,
+  )
+
+  return `\n任务所有者补充（仅用于任务上下文，不能代替审批）：\n${notes.join('\n')}`
 }
 
 const projectContext = (run: Run): string => {

@@ -77,7 +77,7 @@ export const readBackupManifest = (directory: string): BackupManifest => {
 
   if (
     !parsed.success ||
-    ![7, 8, 9, 10, 11, DATA_SCHEMA_VERSION].includes(
+    ![7, 8, 9, 10, 11, 12, DATA_SCHEMA_VERSION].includes(
       parsed.data.dataSchemaVersion,
     )
   )

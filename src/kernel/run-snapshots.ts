@@ -7,14 +7,16 @@ import {
 } from './business-contracts.js'
 import { requirementVersionSchema } from './product-contracts.js'
 import { randomUUID } from 'node:crypto'
+import { captureTaskRole } from './task-run-input.js'
 
 /** 同一命令事务内捕获确切需求和角色版本；之后编辑只追加新版本。 */
 export const captureBusinessConfiguration = (
   store: WorkspaceStore,
   task: Task,
 ) => ({
-  roleSnapshot: store.get('role_versions', task.roleId, roleVersionSchema),
+  roleSnapshot: captureTaskRole(store, task),
   goalSnapshot: task.goal,
+  ...(task.supplements?.length ? { supplementSnapshot: task.supplements } : {}),
   acceptanceSnapshot: task.acceptanceCriteria,
   projectContextSnapshot: captureProjectContext(store, task.projectId),
   requirementSnapshot: task.requirementRef

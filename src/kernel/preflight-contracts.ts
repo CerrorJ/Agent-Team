@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { projectSchema, roleVersionSchema } from './business-contracts.js'
 import { configurationFingerprintSchema } from './preflight-fingerprint.js'
+import {
+  taskSupplementLimit,
+  taskSupplementSchema,
+} from './task-run-input-contracts.js'
 
 export const preflightInputSchema = z
   .object({
@@ -65,6 +69,10 @@ export const taskPreflightSchema = z
               })
               .nullable(),
             feedback: z.string().max(20_000),
+            supplements: z
+              .array(taskSupplementSchema)
+              .max(taskSupplementLimit)
+              .optional(),
           })
           .strict(),
       )

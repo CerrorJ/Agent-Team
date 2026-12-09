@@ -18,10 +18,11 @@ export * from './feishu-contracts.js'
 export * from './skill-contracts.js'
 export * from './backup-contracts.js'
 export * from './diagnostic-contracts.js'
+export * from './task-run-input-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
-export const KERNEL_VERSION = '0.13.1'
-export const DATA_SCHEMA_VERSION = 12
+export const KERNEL_VERSION = '0.14.0'
+export const DATA_SCHEMA_VERSION = 13
 
 const requestBase = {
   protocolVersion: z.literal(PROTOCOL_VERSION),

@@ -26,6 +26,11 @@ import {
   roleFeishuInputSchema,
 } from './feishu-contracts.js'
 import { skillCommandSchemas, skillReferenceSchema } from './skill-contracts.js'
+import {
+  taskSupplementLimit,
+  taskSupplementSchema,
+  taskUpdateRunInputSchema,
+} from './task-run-input-contracts.js'
 
 const id = z.string().uuid()
 const shortText = z.string().trim().min(1).max(200)
@@ -72,6 +77,11 @@ export const taskSchema = z
     goal: longText,
     acceptanceCriteria: longText,
     requirementRef: requirementRefSchema.nullable().optional(),
+    supplements: z
+      .array(taskSupplementSchema)
+      .max(taskSupplementLimit)
+      .optional(),
+    runModelProfileRef: requirementRefSchema.nullable().optional(),
     purpose: z.enum(['task', 'role_trial', 'team_parent']).optional(),
     parentTaskId: id.nullable().optional(),
     dependencyTaskIds: z.array(id).max(12).optional(),
@@ -108,6 +118,10 @@ export const runSchema = z
     baselineCommit: z.string().regex(/^[a-f0-9]{40,64}$/),
     acceptanceSnapshot: longText,
     goalSnapshot: longText,
+    supplementSnapshot: z
+      .array(taskSupplementSchema)
+      .max(taskSupplementLimit)
+      .optional(),
     feedbackSnapshot: z.string().max(20_000).default(''),
     waitingReason: z
       .enum([
@@ -182,6 +196,7 @@ export const acceptanceSchema = z
 export const businessCommandSchema = z.discriminatedUnion('type', [
   ...humanCommandSchemas,
   ...teamCommandSchemas,
+  taskUpdateRunInputSchema,
   projectConfigureCommandSchema,
   z
     .object({
