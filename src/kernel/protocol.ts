@@ -3,6 +3,7 @@ import { businessCommandSchema } from './business-contracts.js'
 import { preflightInputSchema } from './preflight-contracts.js'
 import { cliCheckInputSchema } from './cli-check-contracts.js'
 import { projectInspectionInputSchema } from './project-inspection-contracts.js'
+import { taskTimelineInputSchema } from './task-timeline-contracts.js'
 export * from './project-inspection-contracts.js'
 export * from './cli-check-contracts.js'
 export * from './preflight-contracts.js'
@@ -19,9 +20,10 @@ export * from './skill-contracts.js'
 export * from './backup-contracts.js'
 export * from './diagnostic-contracts.js'
 export * from './task-run-input-contracts.js'
+export * from './task-timeline-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
-export const KERNEL_VERSION = '0.14.0'
+export const KERNEL_VERSION = '0.15.0'
 export const DATA_SCHEMA_VERSION = 13
 
 const requestBase = {
@@ -136,6 +138,13 @@ export const requestSchema = z.discriminatedUnion('method', [
       ...requestBase,
       method: z.literal('workspace.activity'),
       id: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('workspace.taskTimeline'),
+      input: taskTimelineInputSchema,
     })
     .strict(),
   z
