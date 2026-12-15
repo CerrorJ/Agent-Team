@@ -80,7 +80,7 @@ interface Attempt {
   expired?: boolean
 }
 export class FeishuRolePairing {
-  private attempt?: Attempt
+  private attempt: Attempt | undefined
 
   dispatch(request: KernelRequest): unknown {
     switch (request.method) {
@@ -192,7 +192,7 @@ export class FeishuRolePairing {
 
     attempt.socket = socket
     attempt.identity = identity
-    attempt.url = undefined
+    delete attempt.url
 
     const dispatcher = new Lark.EventDispatcher({ logger }).register({
       'im.message.receive_v1': (event: unknown) =>
@@ -212,7 +212,7 @@ export class FeishuRolePairing {
     if (!paired) return
     attempt.verified = paired
     attempt.socket?.close({ force: true })
-    attempt.socket = undefined
+    delete attempt.socket
   }
 
   private current(attempt: Attempt): boolean {
@@ -234,7 +234,7 @@ export class FeishuRolePairing {
     clearTimeout(attempt.timeout)
     attempt.signal.abort()
     attempt.socket?.close({ force: true })
-    attempt.identity = undefined
-    attempt.url = undefined
+    delete attempt.identity
+    delete attempt.url
   }
 }
