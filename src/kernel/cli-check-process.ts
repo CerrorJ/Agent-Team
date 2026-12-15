@@ -4,7 +4,16 @@ import { spawnCli } from '../cli/spawn-cli.js'
 import { terminateCli } from '../cli/process-stop.js'
 import type { CliCheckInput } from './cli-check-contracts.js'
 import type { CliProbeOutcome } from './cli-check-result.js'
-import { requestCodexUsage, startCodexUsageProbe } from './codex-usage-probe.js'
+import {
+  requestCodexModels,
+  requestCodexUsage,
+  startCodexUsageProbe,
+} from './codex-usage-probe.js'
+
+import {
+  requestClaudeModels,
+  startClaudeModelsProbe,
+} from './cli-model-probe.js'
 
 type ProbeChild = ChildProcessByStdio<Writable | null, Readable, Readable>
 export interface CliProbeSession {
@@ -20,7 +29,12 @@ export interface CliProbeOptions {
 }
 
 const startChild = (input: CliCheckInput, cwd: string): ProbeChild => {
-  if (input.check === 'usage') return startCodexUsageProbe(cwd)
+  if (
+    input.check === 'usage' ||
+    (input.check === 'models' && input.cli === 'codex')
+  )
+    return startCodexUsageProbe(cwd)
+  if (input.check === 'models') return startClaudeModelsProbe(cwd)
 
   const args =
     input.check === 'version'
@@ -39,9 +53,22 @@ export const startCliProbe = (
 ): CliProbeSession => {
   try {
     const child = (options.spawn ?? startChild)(input, options.cwd)
-    const tracker = new ProbeTracker(child, options, input.check !== 'usage')
+    const catalog = input.check === 'models'
+
+    const tracker = new ProbeTracker(
+      child,
+      options,
+      input.check !== 'usage' && !catalog,
+      catalog ? 262144 : 32768,
+    )
+
     if (input.check === 'usage' && child.stdin)
       requestCodexUsage({ stdin: child.stdin, stdout: child.stdout })
+    if (catalog && child.stdin) {
+      if (input.cli === 'codex')
+        requestCodexModels({ stdin: child.stdin, stdout: child.stdout })
+      else requestClaudeModels(child.stdin)
+    }
     return tracker
   } catch {
     options.onEnded()
@@ -73,6 +100,7 @@ class ProbeTracker implements CliProbeSession {
     private readonly child: ProbeChild,
     private readonly options: CliProbeOptions,
     captureStderr: boolean,
+    private readonly outputLimit: number,
   ) {
     this.result = new Promise((resolve) => {
       this.complete = resolve
@@ -131,7 +159,7 @@ class ProbeTracker implements CliProbeSession {
   private receive(chunk: Buffer): void {
     if (this.resolved || this.interrupted) return
     this.bytes += chunk.byteLength
-    if (this.bytes > 32_768) {
+    if (this.bytes > this.outputLimit) {
       void this.interrupt('output-limit')
       return
     }

@@ -83,7 +83,7 @@ await writeFile(
   `${output}/package.json`,
   JSON.stringify(
     {
-      name: '@weftpilot/agent-team-kernel',
+      name: '@linepin/agent-team-kernel',
       version: KERNEL_VERSION,
       type: 'module',
       private: true,

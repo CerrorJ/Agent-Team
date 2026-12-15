@@ -20,7 +20,11 @@ const assertTeam = (store: WorkspaceStore, teamId?: string | null): void => {
 export const registerProject = (input: {
   store: WorkspaceStore
   command: CreateCommand
-  inspected: { repositoryPath: string; gitUrl: string }
+  inspected: {
+    repositoryPath: string
+    gitUrl: string
+    gitAtRegistration: boolean
+  }
 }): { id: string } => {
   const { store, command, inspected } = input
 
@@ -35,6 +39,7 @@ export const registerProject = (input: {
       version: 1,
       repositoryPath: inspected.repositoryPath,
       gitUrl: inspected.gitUrl,
+      gitAtRegistration: inspected.gitAtRegistration,
       createdAt: new Date().toISOString(),
     }),
   )

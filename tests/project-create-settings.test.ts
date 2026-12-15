@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -111,6 +111,33 @@ test('真实 Git 创建项目：仅保存允许字段，旧省略命令重放兼
       }),
       '',
     )
+  } finally {
+    await service.shutdown()
+    database.close()
+    temporary.remove()
+  }
+})
+
+test('普通本机文件夹可创建项目，登记不初始化 Git', async () => {
+  const temporary = ownedTempDirectory('linepin-local-project-')
+  const { database, store } = workspaceFixture({ persistRun: false })
+  const service = new WorkspaceService({ store, dataDirectory: 'unused' })
+  try {
+    const id = service.command({
+      key: randomUUID(),
+      command: {
+        type: 'project.create',
+        name: '普通目录',
+        repositoryPath: temporary.directory,
+        defaultBranch: 'main',
+      },
+    }).id
+
+    const project = store.snapshot().projects.find((item) => item.id === id)
+    assert.equal(project?.repositoryPath, temporary.directory)
+    assert.equal(project?.gitAtRegistration, false)
+    assert.equal(project?.gitUrl, '')
+    assert.equal(existsSync(join(temporary.directory, '.git')), false)
   } finally {
     await service.shutdown()
     database.close()

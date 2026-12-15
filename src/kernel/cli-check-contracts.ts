@@ -5,7 +5,7 @@ import { cliUsageSchema } from './live-cli-contracts.js'
 export const cliCheckInputSchema = z
   .object({
     cli: z.enum(['codex', 'claude']),
-    check: z.enum(['version', 'sign-in', 'usage']),
+    check: z.enum(['version', 'sign-in', 'usage', 'models']),
   })
   .strict()
 
@@ -23,6 +23,8 @@ export const cliCheckResultSchema = z
     code: z.enum([
       'CLI_VERSION_READ',
       'CLI_USAGE_READ',
+      'CLI_MODELS_READ',
+      'CLI_MODELS_UNAVAILABLE',
       'CLI_USAGE_UNAVAILABLE',
       'CLI_SIGNED_IN',
       'CLI_SIGNED_OUT',
@@ -39,6 +41,17 @@ export const cliCheckResultSchema = z
       .max(64)
       .optional(),
     usage: cliUsageSchema.optional(),
+    models: z
+      .array(
+        z
+          .object({
+            id: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_./:@-]{0,199}$/),
+            name: z.string().trim().min(1).max(150),
+          })
+          .strict(),
+      )
+      .max(64)
+      .optional(),
     processState: z.enum(['confirmed_ended', 'uncertain']),
     accountScope: z.literal('cli-default-account'),
     modelConnection: z.literal('unverified'),

@@ -7,7 +7,7 @@ import {
   type RoleVersion,
   type Task,
 } from './business-contracts.js'
-import { inspectProjectRepository } from './git-workspace.js'
+import { inspectProjectRegistration } from './git-workspace.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
@@ -40,7 +40,7 @@ export const prepareCatalogCommand = (input: {
   const { command, store } = input
   switch (command.type) {
     case 'project.create': {
-      const inspected = inspectProjectRepository(command)
+      const inspected = inspectProjectRegistration(command)
       return () => registerProject({ store, command, inspected })
     }
     case 'project.configure':

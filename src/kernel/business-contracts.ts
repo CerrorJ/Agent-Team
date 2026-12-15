@@ -45,6 +45,7 @@ export const projectSchema = z
     repositoryPath: z.string().min(1).max(4096),
     ...projectSettingsFields,
     gitUrl: z.string().max(4096),
+    gitAtRegistration: z.boolean().optional(),
     defaultBranch: shortText,
     createdAt: z.string().datetime(),
   })

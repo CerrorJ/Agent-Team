@@ -1,5 +1,11 @@
 import { runGitCommand } from './git-command.js'
-import { existsSync, realpathSync, mkdtempSync, rmdirSync } from 'node:fs'
+import {
+  existsSync,
+  realpathSync,
+  mkdtempSync,
+  rmdirSync,
+  statSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { relative, resolve, isAbsolute, join } from 'node:path'
 import type { Project, Run } from './business-contracts.js'
@@ -37,6 +43,42 @@ export const inspectProjectRepository = (
     /* 本地仓库可以没有 origin，不制造地址。 */
   }
   return { repositoryPath: root, gitUrl, baselineCommit }
+}
+
+/** 注册本机目录与 Git 执行预检分开。子目录不继承父仓库的执行授权。 */
+export const inspectProjectRegistration = (input: {
+  repositoryPath: string
+}) => {
+  let directory: string
+  try {
+    directory = realpathSync.native(input.repositoryPath)
+    if (!statSync(directory).isDirectory())
+      throw new Error('PROJECT_FOLDER_REQUIRED')
+  } catch {
+    throw new Error('PROJECT_FOLDER_REQUIRED')
+  }
+  const root = readRegistrationFact(() => repositoryRoot(directory, git).root)
+  const gitAtRegistration = root !== undefined && !relative(directory, root)
+
+  const origin = gitAtRegistration
+    ? readRegistrationFact(() =>
+        git(directory, ['config', '--get', 'remote.origin.url']),
+      )
+    : undefined
+
+  return {
+    repositoryPath: directory,
+    gitUrl: origin ? redactGitUrl(origin) : '',
+    gitAtRegistration,
+  }
+}
+
+const readRegistrationFact = (query: () => string): string | undefined => {
+  try {
+    return query()
+  } catch {
+    return undefined
+  }
 }
 
 /** 启动时再次预检，既有脏文件只报错，不 reset/clean 或隐式提交。 */
