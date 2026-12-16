@@ -7,7 +7,10 @@ import {
 } from './business-contracts.js'
 import { teamVersionSchema } from './product-contracts.js'
 import { ProductStore } from './product-store.js'
-import { projectBaseline, inspectProjectExecution } from './git-workspace.js'
+import {
+  executionBaseline,
+  inspectExecutionWorkspace,
+} from './run-workspace.js'
 import { createTaskRun } from './run-commands.js'
 import { teamForStart } from './execution-eligibility.js'
 import { assertExecutionFingerprint } from './execution-plan.js'
@@ -38,10 +41,11 @@ export const prepareTeamCommand = (input: {
   const project = store.get('projects', parent.projectId, projectSchema)
 
   const repository = command.expectedConfigurationFingerprint
-    ? inspectProjectExecution(project)
+    ? inspectExecutionWorkspace(project)
     : undefined
 
-  const baselineCommit = repository?.baselineCommit ?? projectBaseline(project)
+  const baselineCommit =
+    repository?.baselineCommit ?? executionBaseline(project)
 
   return () => {
     assertExecutionFingerprint(store, command, repository)

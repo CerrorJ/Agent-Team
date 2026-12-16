@@ -13,9 +13,9 @@ import {
 } from './execution-eligibility.js'
 import { captureBusinessConfiguration } from './run-snapshots.js'
 import { retryFeedback } from './run-feedback.js'
-import { inspectProjectExecution } from './git-workspace.js'
+import { inspectExecutionWorkspace } from './run-workspace.js'
 
-type RepositoryState = ReturnType<typeof inspectProjectExecution>
+type RepositoryState = ReturnType<typeof inspectExecutionWorkspace>
 
 export type ExecutionStartCommand = Extract<
   BusinessCommand,
@@ -47,7 +47,7 @@ export const executionPlan = (
       : [taskForStart(store, command)]
 
   const project = store.get('projects', tasks[0]!.projectId, projectSchema)
-  const repository = inspectedRepository ?? inspectProjectExecution(project)
+  const repository = inspectedRepository ?? inspectExecutionWorkspace(project)
   const { baselineCommit } = repository
   const runs = store.list('runs', runSchema)
 

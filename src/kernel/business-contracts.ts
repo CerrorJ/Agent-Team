@@ -116,7 +116,8 @@ export const runSchema = z
     retryOfRunId: id.nullable(),
     status: runStatusSchema,
     roleSnapshot: roleVersionSchema,
-    baselineCommit: z.string().regex(/^[a-f0-9]{40,64}$/),
+    // 共享目录与试运行空目录没有Git基线，记录为空字符串。
+    baselineCommit: z.string().regex(/^([a-f0-9]{40,64})?$/),
     acceptanceSnapshot: longText,
     goalSnapshot: longText,
     supplementSnapshot: z
@@ -142,6 +143,8 @@ export const runSchema = z
     projectContextSnapshot: projectContextSnapshotSchema.optional(),
     purpose: z.enum(['task', 'role_trial']).optional(),
     trial: roleTrialSchema.nullable().optional(),
+    /** 缺省为isolated，兼容旧Run；shared直接在普通文件夹项目执行。 */
+    workspaceMode: z.enum(['isolated', 'shared', 'scratch']).optional(),
     executionBranch: z.string(),
     workDirectory: z.string(),
     createdAt: z.string().datetime(),

@@ -32,3 +32,5 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.14.0 新增 `task.updateRunInput`。任务保存用户补充与同 CLI 的指定模型配置版本，预检和新 Run 固定同一份输入。运行中可以保存给下次，现有 Run 和审批续接保留原快照。schema 13 只扩展 JSON 读取门禁，保留旧记录与 schema 12 备份读取能力。
 
 0.15.0 新增只读 `workspace.taskTimeline`。查询范围为给定任务与其子任务，按已持久化事件序号从新到旧分页。结果包含实际执行角色、状态、交付验收和已应用上游交付的引用。响应只投影详情所需字段，协议与数据版本保持为 1 和 13。
+
+0.17.0 普通文件夹项目可以执行，沿用原始 Agent-Team 在会话工作目录直接运行 CLI 的方式。项目注册时不是 Git 仓库根（`gitAtRegistration: false`）且仍不是仓库根时，新 Run 记录 `workspaceMode: 'shared'`、空基线和空执行分支，直接以项目目录为工作目录。不建隔离分支，不生成 diff，交付只有回答。同项目单写者仍由调度规则保证。普通文件夹的角色试运行使用 `scratch` 内核自有空目录，不写入用户文件夹。共享目录的固定技能每段放入、结束移除。预检用 `SHARED_FOLDER_READY` 和 `project.workspaceMode` 告知界面。注册为 Git 的项目丢失仓库仍按原错误拒绝，不降级。旧 Run 缺省按 `isolated` 读取，协议与数据版本保持为 1 和 13。

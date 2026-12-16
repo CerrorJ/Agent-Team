@@ -7,17 +7,21 @@ import { runCli, type RunCliOptions } from '../cli/runner.js'
 import type { CliRunResult } from '../cli/types.js'
 import { projectSchema, runSchema, type Run } from './business-contracts.js'
 import {
-  prepareRunWorktree,
-  applyRunInputPatches,
-  validateRunContinuation,
-} from './git-workspace.js'
+  applyWorkspaceInputs,
+  prepareRunWorkspace,
+  validateWorkspaceContinuation,
+} from './run-workspace.js'
 import { captureRunInputs, runInputPatches } from './run-inputs.js'
 import { finishRun } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import { clearRunPreview } from './live-cli.js'
 import { buildRunCliOptions } from './run-cli-options.js'
-import { prepareRunSkills, verifyRunSkills } from './run-skills.js'
+import {
+  prepareRunSkills,
+  removeSharedRunSkills,
+  verifyRunSkills,
+} from './run-skills.js'
 
 export type CliExecutionPort = (options: RunCliOptions) => Promise<CliRunResult>
 
@@ -33,6 +37,7 @@ export const executeQueuedRun = async (
   execute: CliExecutionPort = runCli,
 ): Promise<void> => {
   const { store, runId, controller } = input
+  let staged: Run | undefined
   try {
     if (!prepareState(store, runId)) return
     let run = store.get('runs', runId, runSchema)
@@ -42,6 +47,7 @@ export const executeQueuedRun = async (
       run,
       dataDirectory: input.dataDirectory,
     })
+    staged = run
     prepareRunSkills({ store, run, dataDirectory: input.dataDirectory })
     // M1 不加载项目自定义 CLI 扩展，避免外部 MCP/Hook 绕过既定工具权限。
     if (
@@ -68,6 +74,7 @@ export const executeQueuedRun = async (
 
     finishRun({ store, runId, failureCode })
   } finally {
+    if (staged) removeSharedRunSkills(staged)
     clearRunPreview(store, runId)
   }
 }
@@ -109,7 +116,7 @@ const prepareState = (store: WorkspaceStore, runId: string): boolean => {
 }
 
 const prepareInputs = (store: WorkspaceStore, run: Run): Run => {
-  const inputTree = applyRunInputPatches(run, runInputPatches(store, run))
+  const inputTree = applyWorkspaceInputs(run, runInputPatches(store, run))
   const prepared = { ...run, inputTree, version: run.version + 1 }
   store.transaction(() => store.updateRun(prepared))
   return prepared
@@ -123,10 +130,10 @@ const prepareExecutionDirectory = (input: {
   const { store, run, dataDirectory } = input
   const project = store.get('projects', run.projectId, projectSchema)
   if (run.continuation) {
-    validateRunContinuation({ project, run, dataDirectory })
+    validateWorkspaceContinuation({ project, run, dataDirectory })
     return run
   }
-  prepareRunWorktree({ project, run, dataDirectory })
+  prepareRunWorkspace({ project, run, dataDirectory })
   const prepared = prepareInputs(store, run)
   prepareTrialInput(prepared)
   return prepared

@@ -7,7 +7,7 @@ import {
   type RunStatus,
   type Run,
 } from './business-contracts.js'
-import { collectRunDelivery } from './git-workspace.js'
+import { collectWorkspaceDelivery } from './run-workspace.js'
 import { trialSucceeded } from './role-trial-files.js'
 import { finishRoleTrial } from './role-trial-state.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -22,7 +22,7 @@ interface RunOutcome {
 interface PreparedOutcome extends RunOutcome {
   current: Run
   stopped: boolean
-  delivery: ReturnType<typeof collectRunDelivery> | undefined
+  delivery: ReturnType<typeof collectWorkspaceDelivery> | undefined
 }
 
 export const finishRun = (input: RunOutcome): void => {
@@ -52,7 +52,7 @@ export const finishRun = (input: RunOutcome): void => {
       : input
 
   const delivery =
-    effective.result && !stopped ? collectRunDelivery(current) : undefined
+    effective.result && !stopped ? collectWorkspaceDelivery(current) : undefined
 
   input.store.transaction(() =>
     persistOutcome({ ...effective, current, stopped, delivery }),
@@ -103,7 +103,7 @@ const saveDelivery = (input: {
   store: WorkspaceStore
   run: Run
   result: CliRunResult
-  delivery: ReturnType<typeof collectRunDelivery>
+  delivery: ReturnType<typeof collectWorkspaceDelivery>
 }): void => {
   input.store.addDelivery({
     id: randomUUID(),

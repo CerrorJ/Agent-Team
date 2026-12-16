@@ -40,7 +40,7 @@ export const inspectTaskPreflight = (
       state: 'passed',
       code: 'CONFIGURATION_READY',
     })
-    checks.push({ id: 'git', state: 'passed', code: 'GIT_BASELINE_READY' })
+    checks.push(workspaceCheck(plan.repository.workspaceMode))
     const canStart = !checks.some((check) => check.state === 'blocked')
     return taskPreflightSchema.parse({
       ...base,
@@ -67,6 +67,13 @@ export const inspectTaskPreflight = (
     })
   }
 }
+
+/** 普通文件夹直接在项目目录执行，没有Git基线；界面据此提示不隔离、无改动明细。 */
+const workspaceCheck = (mode: 'isolated' | 'shared'): PreflightCheck => ({
+  id: 'git',
+  state: 'passed',
+  code: mode === 'shared' ? 'SHARED_FOLDER_READY' : 'GIT_BASELINE_READY',
+})
 
 type Configuration = ReturnType<typeof executionPlan>['configurations'][number]
 

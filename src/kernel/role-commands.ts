@@ -6,7 +6,7 @@ import {
   type BusinessCommand,
   type Task,
 } from './business-contracts.js'
-import { projectBaseline } from './git-workspace.js'
+import { executionBaseline } from './run-workspace.js'
 import { createTaskRun } from './run-commands.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -45,7 +45,7 @@ export const prepareRoleCommand = (input: {
 
   if (active) throw new Error('ROLE_TRIAL_ACTIVE')
   const project = store.get('projects', command.projectId, projectSchema)
-  const baselineCommit = projectBaseline(project)
+  const baselineCommit = executionBaseline(project)
   return () => createTrial({ ...input, command, baselineCommit })
 }
 
