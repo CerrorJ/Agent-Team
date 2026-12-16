@@ -12,6 +12,7 @@ import { RoleReadinessStore } from './role-readiness-store.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { SkillStore } from './skill-store.js'
 import { assertNotBuiltin } from './builtin-roles.js'
+import { assertNotArchived } from './role-archive.js'
 
 type RoleCommand = Extract<
   BusinessCommand,
@@ -32,6 +33,7 @@ export const prepareRoleCommand = (input: {
   if (role.version !== command.expectedRoleVersion)
     throw new Error('VERSION_CONFLICT')
   assertNotBuiltin(role)
+  assertNotArchived(store, role)
   if (command.type === 'role.setEnabled')
     return () => setEnabled(store, command)
   new SkillStore(store).resolve(role.skills)

@@ -36,3 +36,5 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.17.0 普通文件夹项目可以执行，沿用原始 Agent-Team 在会话工作目录直接运行 CLI 的方式。项目注册时不是 Git 仓库根（`gitAtRegistration: false`）且仍不是仓库根时，新 Run 记录 `workspaceMode: 'shared'`、空基线和空执行分支，直接以项目目录为工作目录。不建隔离分支，不生成 diff，交付只有回答。同项目单写者仍由调度规则保证。普通文件夹的角色试运行使用 `scratch` 内核自有空目录，不写入用户文件夹。共享目录的固定技能每段放入、结束移除。预检用 `SHARED_FOLDER_READY` 和 `project.workspaceMode` 告知界面。注册为 Git 的项目丢失仓库仍按原错误拒绝，不降级。旧 Run 缺省按 `isolated` 读取，协议与数据版本保持为 1 和 13。
 
 0.18.0 新增内置执行者 `role.ensureBuiltin { cli }`：每个 CLI 一位，名称、职责、权限（可修改项目文件）和模型（CLI 默认）固定，角色带 `builtin` 标记。只有本机能找到该 CLI 才创建，重复调用返回同一位。内置执行者不经试运行，就绪状态恒为已启用；执行前检查仍每次重新发现 CLI，登录状态与其他角色一样标记为未验证。修改、试运行和启停一律拒绝（`BUILTIN_ROLE_FIXED`），复制出的角色是普通草稿。字段可缺省，协议与数据版本保持为 1 和 13。
+
+0.19.0 新增两项：其一，`role.archive { roleId, expectedReadinessVersion }` 删除（归档）角色。就绪记录写入 `archivedAt` 后不再随配置版本重置；已归档角色不能保存、试运行、启用、执行、被新任务或新团队引用（`ROLE_ARCHIVED`），历史 Run 的角色快照不变。内置执行者（`BUILTIN_ROLE_FIXED`）、仍在某个团队最新版本中的角色（`ROLE_IN_TEAM`）和有未结束执行的角色（`ROLE_RUN_ACTIVE`）不能归档。其二，`workspace.runPreview` 增加 `steps`（最多 80 条，含 `label`、可选 `detail` 与 `running/done/failed` 状态）和 `omittedSteps`，来自 CLI 的工具开始/结束事件，只保存在内存中、执行结束即丢弃；原有活动记录仍只保存工具名。协议与数据版本保持为 1 和 13。

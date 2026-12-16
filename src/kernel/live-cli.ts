@@ -6,14 +6,18 @@ import {
   type RunPreview,
 } from './live-cli-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
+import { emptySteps, updateSteps, type LiveSteps } from './live-cli-steps.js'
 
-interface Preview extends RunPreview {
+interface Preview {
+  text: string
+  truncated: boolean
   skipBlock: boolean
   boundary: boolean
 }
 
 interface LiveCli {
   drafts: Map<string, Preview>
+  steps: Map<string, LiveSteps>
   claudeUsage?: { segmentId: string; usage: CliUsage }
 }
 
@@ -23,7 +27,12 @@ const textLimit = 24_000
 const liveCli = (store: WorkspaceStore): LiveCli => {
   const current = ephemeral.get(store)
   if (current) return current
-  const state = { drafts: new Map<string, Preview>() }
+
+  const state = {
+    drafts: new Map<string, Preview>(),
+    steps: new Map<string, LiveSteps>(),
+  }
+
   ephemeral.set(store, state)
   return state
 }
@@ -33,18 +42,26 @@ export const readRunPreview = (
   id: string,
 ): RunPreview | null => {
   const run = store.get('runs', id, runSchema)
-  const preview = liveCli(store).drafts.get(id)
-  if (
-    run.status !== 'running' ||
-    run.processState !== 'active' ||
-    !preview?.text.trim()
-  )
-    return null
-  return { text: preview.text, truncated: preview.truncated }
+  if (run.status !== 'running' || run.processState !== 'active') return null
+  return livePreview(liveCli(store), id)
+}
+
+/** 还没有回复文字时，只要已有工具步骤也返回，让对话里能看到 CLI 正在做什么。 */
+const livePreview = (live: LiveCli, id: string): RunPreview | null => {
+  const preview = live.drafts.get(id)
+  const steps = live.steps.get(id) ?? emptySteps()
+  if (!preview?.text.trim() && !steps.steps.length) return null
+  return {
+    text: preview?.text ?? '',
+    truncated: preview?.truncated ?? false,
+    steps: steps.steps,
+    omittedSteps: steps.omitted,
+  }
 }
 
 export const clearRunPreview = (store: WorkspaceStore, id: string) => {
   liveCli(store).drafts.delete(id)
+  liveCli(store).steps.delete(id)
 }
 
 export const readClaudeUsage = (store: WorkspaceStore): CliUsage | null =>
@@ -59,6 +76,12 @@ export const recordLiveCli = (input: {
 }): boolean => {
   const { store, runId, event } = input
   if (event.type === 'retry') clearRunPreview(store, runId)
+  // 工具步骤只补充实时展示，仍返回 false，原有的活动记录照常写入。
+  if (event.type === 'tool_start' || event.type === 'tool_end') {
+    const steps = liveCli(store).steps
+    steps.set(runId, updateSteps(steps.get(runId) ?? emptySteps(), event))
+    return false
+  }
   if (event.type === 'assistant_preview') {
     const drafts = liveCli(store).drafts
     drafts.set(runId, updatePreview(drafts.get(runId), event))

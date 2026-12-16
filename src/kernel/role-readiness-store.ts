@@ -32,6 +32,7 @@ export class RoleReadinessStore {
 
     if (!row) return draftState(role, 0)
     const value = roleReadinessSchema.parse(JSON.parse(String(row.data)))
+    if (value.archivedAt) return value
     return value.roleVersion === role.version
       ? value
       : draftState(role, value.version)

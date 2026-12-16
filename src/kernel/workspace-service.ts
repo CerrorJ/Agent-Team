@@ -9,6 +9,7 @@ import { LocalScheduler } from './local-scheduler.js'
 import { saveProductObject, isProductCommand } from './product-commands.js'
 import { prepareRoleCommand, isRoleLifecycleCommand } from './role-commands.js'
 import { isBuiltinRoleCommand, prepareBuiltinRole } from './builtin-roles.js'
+import { isRoleArchiveCommand, prepareRoleArchive } from './role-archive.js'
 import { prepareTeamCommand, isTeamCommand } from './team-commands.js'
 import type { CliExecutionPort } from './run-execution.js'
 import type { CredentialResolver } from './credential-contracts.js'
@@ -115,6 +116,7 @@ export class WorkspaceService {
     if (isProductCommand(command))
       return () => saveProductObject({ store, command })
     if (isBuiltinRoleCommand(command)) return prepareBuiltinRole(store, command)
+    if (isRoleArchiveCommand(command)) return prepareRoleArchive(store, command)
     if (isRoleLifecycleCommand(command))
       return prepareRoleCommand({ store, command, dataDirectory })
     if (isTeamCommand(command))

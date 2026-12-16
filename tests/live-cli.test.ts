@@ -4,6 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { WorkspaceStore } from '../src/kernel/workspace-store.js'
 import { readClaudeUsage, recordLiveCli } from '../src/kernel/live-cli.js'
+import {
+  emptySteps,
+  stepLimit,
+  updateSteps,
+} from '../src/kernel/live-cli-steps.js'
 import { PassThrough } from 'node:stream'
 import { test } from 'node:test'
 import { ClaudeAdapter } from '../src/cli/claude-adapter.js'
@@ -230,6 +235,8 @@ test('运行中的预览仅在指定执行可读，审批正文不显示，终�
     assert.deepEqual(await preview(fixture.kernel, id), {
       text: '临时回复',
       truncated: false,
+      steps: [],
+      omittedSteps: 0,
     })
     assert.doesNotMatch(
       JSON.stringify(await fixture.snapshot()),
@@ -247,4 +254,35 @@ test('运行中的预览仅在指定执行可读，审批正文不显示，终�
     finish.resolve()
     await fixture.cleanup()
   }
+})
+
+test('执行中的工具步骤只在内存中累积：结束状态、失败和数量上限', () => {
+  let steps = emptySteps()
+
+  const start = (id: string, detail?: string) =>
+    updateSteps(steps, {
+      type: 'tool_start',
+      toolUseId: id,
+      toolName: 'Bash',
+      label: '运行命令',
+      ...(detail ? { detail } : {}),
+    })
+
+  steps = start('a', 'pnpm test')
+  steps = start('b')
+  steps = updateSteps(steps, {
+    type: 'tool_end',
+    toolUseId: 'a',
+    failed: false,
+  })
+  steps = updateSteps(steps, { type: 'tool_end', toolUseId: 'b', failed: true })
+  assert.deepEqual(steps.steps, [
+    { id: 'a', label: '运行命令', detail: 'pnpm test', state: 'done' },
+    { id: 'b', label: '运行命令', state: 'failed' },
+  ])
+  assert.equal(updateSteps(steps, { type: 'context', usedTokens: 1 }), steps)
+  for (let index = 0; index < stepLimit + 5; index++) steps = start(`s${index}`)
+  assert.equal(steps.steps.length, stepLimit)
+  assert.equal(steps.omitted, 7)
+  assert.equal(steps.steps.at(-1)?.id, `s${stepLimit + 4}`)
 })
