@@ -51,6 +51,12 @@ export const roleCommandSchemas = [
     .strict(),
   z
     .object({
+      type: z.literal('role.ensureBuiltin'),
+      cli: z.enum(['codex', 'claude']),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('role.trial'),
       roleId: id,
       expectedRoleVersion: z.number().int().positive(),

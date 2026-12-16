@@ -59,6 +59,8 @@ export const roleVersionSchema = z
     responsibility: longText,
     ...roleConfigurationFields,
     feishuBinding: feishuBindingSchema.nullable().optional(),
+    /** 内置执行者对应的 CLI；缺省为普通角色。旧数据与旧 Run 快照不含此字段。 */
+    builtin: cliIdSchema.optional(),
     cli: cliIdSchema,
     modelProfileSnapshot: modelProfileSchema.nullable().optional(),
     model: z.string().trim().max(200),

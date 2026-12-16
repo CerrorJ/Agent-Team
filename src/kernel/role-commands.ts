@@ -11,6 +11,7 @@ import { createTaskRun } from './run-commands.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { SkillStore } from './skill-store.js'
+import { assertNotBuiltin } from './builtin-roles.js'
 
 type RoleCommand = Extract<
   BusinessCommand,
@@ -30,6 +31,7 @@ export const prepareRoleCommand = (input: {
   const role = store.get('role_versions', command.roleId, roleVersionSchema)
   if (role.version !== command.expectedRoleVersion)
     throw new Error('VERSION_CONFLICT')
+  assertNotBuiltin(role)
   if (command.type === 'role.setEnabled')
     return () => setEnabled(store, command)
   new SkillStore(store).resolve(role.skills)

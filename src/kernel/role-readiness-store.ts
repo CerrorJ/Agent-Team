@@ -18,6 +18,14 @@ export class RoleReadinessStore {
   constructor(private readonly store: WorkspaceStore) {}
 
   read(role: RoleVersion): RoleReadiness {
+    // 内置执行者不经试运行：配置固定，就绪只取决于执行前检查能否找到 CLI。
+    if (role.builtin)
+      return {
+        ...draftState(role, 0),
+        state: 'ready',
+        enabled: true,
+      }
+
     const row = this.store.database
       .prepare('SELECT data FROM role_readiness WHERE role_id=?')
       .get(role.id)

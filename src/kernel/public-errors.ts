@@ -81,6 +81,8 @@ const messages: Record<string, string> = {
   TEAM_NAME_TAKEN: '团队名称已被其他团队使用，请修改名称后重试',
   CROSS_PROJECT_REFERENCE: '需求或依赖必须属于同一项目',
   ROLE_NOT_READY: '角色未通过本版本试运行或尚未启用',
+  BUILTIN_ROLE_FIXED: '内置执行者的配置固定，请复制为新角色后再修改',
+  CLI_DISCOVERY: '未找到所选 CLI，请先安装并重启应用',
   ROLE_TRIAL_ACTIVE: '该角色已有在途或状态待确认的试运行',
   ROLE_IDENTIFIER_TAKEN: '角色标识已被其他角色占用，请使用另一个标识',
   ROLE_IDENTIFIER_IMMUTABLE: '已保存的角色标识不能修改，请仅调整名称和配置',

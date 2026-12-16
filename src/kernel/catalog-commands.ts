@@ -14,6 +14,7 @@ import { RoleReadinessStore } from './role-readiness-store.js'
 import { SkillStore } from './skill-store.js'
 import { resolveRoleConfiguration } from './role-configuration.js'
 import { copyRole } from './role-copy.js'
+import { assertNotBuiltin } from './builtin-roles.js'
 import { resolveRoleFeishu } from './role-feishu-binding.js'
 import {
   modelProfileSchema,
@@ -61,6 +62,8 @@ const saveRole = (
   if (!command.id && command.expectedVersion !== 0)
     throw new Error('VERSION_CONFLICT: 新角色的预期版本必须为零')
   const id = command.id ?? randomUUID()
+  if (command.id)
+    assertNotBuiltin(store.get('role_versions', command.id, roleVersionSchema))
   const configuration = resolveRoleConfiguration({ store, command, id })
 
   const profile = resolveRoleModel(store, command)
