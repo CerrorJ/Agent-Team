@@ -55,12 +55,7 @@ export const startCliProbe = (
     const child = (options.spawn ?? startChild)(input, options.cwd)
     const catalog = input.check === 'models'
 
-    const tracker = new ProbeTracker(
-      child,
-      options,
-      input.check !== 'usage' && !catalog,
-      catalog ? 262144 : 32768,
-    )
+    const tracker = new ProbeTracker(child, options, input.check)
 
     if (input.check === 'usage' && child.stdin)
       requestCodexUsage({ stdin: child.stdin, stdout: child.stdout })
@@ -99,8 +94,7 @@ class ProbeTracker implements CliProbeSession {
   constructor(
     private readonly child: ProbeChild,
     private readonly options: CliProbeOptions,
-    captureStderr: boolean,
-    private readonly outputLimit: number,
+    private readonly check: CliCheckInput['check'],
   ) {
     this.result = new Promise((resolve) => {
       this.complete = resolve
@@ -109,7 +103,7 @@ class ProbeTracker implements CliProbeSession {
       void this.interrupt('timeout')
     }, options.timeoutMs ?? 10_000)
     child.stdout.on('data', (chunk: Buffer) => this.receive(chunk))
-    if (captureStderr)
+    if (check !== 'usage' && check !== 'models')
       child.stderr.on('data', (chunk: Buffer) => this.receive(chunk))
     else child.stderr.resume()
     child.once('error', () => this.errored())
@@ -121,15 +115,37 @@ class ProbeTracker implements CliProbeSession {
 
   readonly stop = (): Promise<boolean> => {
     if (this.ended) return Promise.resolve(true)
+    this.stopping ??= this.completeStop()
+    return this.stopping
+  }
+
+  private async completeStop(): Promise<boolean> {
+    // 模型请求在握手后自行关闭输入。先等自然退出，避免 Windows 在 CLI 已退出时误判终止失败。
+    if (this.check === 'models' && !this.failure && (await this.waitForExit()))
+      return true
     this.interrupted = true
     this.failure ??= 'failed'
-    this.stopping ??= (this.options.terminate ?? terminateCli)(this.child)
-      .catch(() => false)
-      .then((confirmed) => {
-        this.finish(null, confirmed)
-        return confirmed
-      })
-    return this.stopping
+
+    const confirmed = await (this.options.terminate ?? terminateCli)(
+      this.child,
+    ).catch(() => false)
+
+    this.finish(null, confirmed)
+    return confirmed
+  }
+
+  private async waitForExit(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await Promise.race([
+        this.result.then((outcome) => outcome.confirmedEnded),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(() => resolve(false), 2000)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   private finish(exitCode: number | null, confirmedEnded: boolean): void {
@@ -159,7 +175,8 @@ class ProbeTracker implements CliProbeSession {
   private receive(chunk: Buffer): void {
     if (this.resolved || this.interrupted) return
     this.bytes += chunk.byteLength
-    if (this.bytes > this.outputLimit) {
+    const outputLimit = this.check === 'models' ? 262144 : 32768
+    if (this.bytes > outputLimit) {
       void this.interrupt('output-limit')
       return
     }

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { spawn } from 'node:child_process'
+import { startCliProbe } from '../src/kernel/cli-check-process.js'
 import { readCliModels } from '../src/kernel/cli-model-probe.js'
 import { readPairingMessage } from '../src/kernel/feishu-role-pairing.js'
 
@@ -43,6 +45,29 @@ test('CLI 目录只投影选择项，过滤隐藏项、默认别名、非法参�
     ),
     [{ id: 'sonnet', name: 'Sonnet' }],
   )
+})
+
+test('关闭内核时先等模型握手进程自行退出，避免与强制终止竞争', async () => {
+  let exited = false
+
+  const probe = startCliProbe(
+    { cli: 'claude', check: 'models' },
+    {
+      cwd: process.cwd(),
+      onEnded: () => {
+        exited = true
+      },
+      spawn: () =>
+        spawn(process.execPath, ['-e', 'process.stdin.resume()'], {
+          stdio: ['pipe', 'pipe', 'pipe'],
+        }),
+      terminate: () => assert.fail('命令完成握手并关闭输入后应自然退出'),
+    },
+  )
+
+  assert.equal(await probe.stop(), true)
+  assert.equal(exited, true)
+  assert.equal((await probe.result).exitCode, 0)
 })
 
 test('飞书关联只接受扫码账户的私聊验证码，返回该租户和会话', () => {
