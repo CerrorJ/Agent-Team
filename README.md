@@ -10,7 +10,7 @@
 [![Lark Open Platform](https://img.shields.io/badge/Feishu-Lark%20WebSocket-blueviolet.svg)](https://open.feishu.cn/)
 [![MCP](https://img.shields.io/badge/MCP-%40modelcontextprotocol%2Fsdk-orange.svg)](https://modelcontextprotocol.io/)
 [![pnpm](https://img.shields.io/badge/pnpm-%5E12.3.4-F69220.svg)](https://pnpm.io/)
-[![License](https://img.shields.io/badge/License-ISC-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
 
@@ -503,4 +503,4 @@ Agent-Team/
 
 ## 📄 开源许可证
 
-本项目采用 [ISC License](LICENSE) 授权。
+本项目采用 [MIT License](LICENSE) 授权。
