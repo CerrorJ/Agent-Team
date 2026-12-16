@@ -78,11 +78,17 @@ const readGitFacts = (project: Project, query: Query) => {
     query(project.repositoryPath, [
       'rev-parse',
       '--verify',
-      `${project.defaultBranch}^{commit}`,
+      `${inspected.defaultBranch}^{commit}`,
     ])
   )
     throw new Error('GIT_INSPECTION_FAILED')
+  if (
+    project.gitAtRegistration === false &&
+    currentBranch !== inspected.defaultBranch
+  )
+    throw new Error('GIT_INSPECTION_FAILED')
   return {
+    defaultBranch: inspected.defaultBranch,
     gitUrl: inspected.gitUrl,
     git: {
       state: 'verified',

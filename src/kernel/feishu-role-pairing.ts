@@ -74,6 +74,7 @@ interface Attempt {
   code: string
   url?: string
   identity?: Identity
+  ready?: boolean
   verified?: Confirmed
   socket?: Lark.WSClient
   failed?: boolean
@@ -109,9 +110,7 @@ export class FeishuRolePairing {
 
     this.attempt = attempt
     void this.register(attempt, name).catch(() => {
-      if (!this.current(attempt)) return
-      attempt.failed = true
-      this.release(attempt)
+      this.fail(attempt)
     })
     return { id: attempt.id }
   }
@@ -121,7 +120,7 @@ export class FeishuRolePairing {
     if (attempt.expired) return { phase: 'expired' }
     if (attempt.failed) return { phase: 'failed' }
     if (attempt.verified) return { phase: 'verified' }
-    if (attempt.identity)
+    if (attempt.identity && attempt.ready)
       return {
         phase: 'message',
         code: attempt.code,
@@ -157,6 +156,7 @@ export class FeishuRolePairing {
   private async register(attempt: Attempt, name: string): Promise<void> {
     const result = await Lark.registerApp({
       source: 'Linepin',
+      createOnly: true,
       signal: attempt.signal.signal,
       appPreset: { name },
       addons: {
@@ -188,6 +188,10 @@ export class FeishuRolePairing {
       logger,
       httpInstance: createFeishuHttp(),
       handshakeTimeoutMs: 15_000,
+      onReady: () => {
+        if (this.current(attempt)) attempt.ready = true
+      },
+      onError: () => this.fail(attempt),
     })
 
     attempt.socket = socket
@@ -217,6 +221,12 @@ export class FeishuRolePairing {
 
   private current(attempt: Attempt): boolean {
     return this.attempt === attempt && !attempt.signal.signal.aborted
+  }
+
+  private fail(attempt: Attempt): void {
+    if (!this.current(attempt) || attempt.verified) return
+    attempt.failed = true
+    this.release(attempt)
   }
 
   private get(id: string): Attempt {
