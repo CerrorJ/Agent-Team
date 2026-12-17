@@ -1,11 +1,19 @@
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { localSkillsSchema, type LocalSkill } from './skill-contracts.js'
+import {
+  localSkillsSchema,
+  type LocalSkill,
+  type LocalSkillSource,
+} from './skill-contracts.js'
 import { readSkillMetadata } from './skill-metadata.js'
 import { validateSkillPath } from './skill-paths.js'
+import {
+  mergeLocalSkills,
+  type DiscoveredSkill,
+} from './local-skill-deduplication.js'
 
-type SkillRoot = { source: LocalSkill['source']; path: string }
+type SkillRoot = { source: LocalSkillSource; path: string }
 
 /** 只盘点用户级技能。返回名称和描述，文件路径与指令正文留在本机内核。 */
 export const scanLocalSkills = async (
@@ -27,7 +35,7 @@ export const scanLocalSkills = async (
     if (path) roots.push({ ...item, path })
   }
   const entries = await Promise.all(roots.map((root) => scanRoot(root, roots)))
-  return localSkillsSchema.parse(entries.flat())
+  return localSkillsSchema.parse(await mergeLocalSkills(entries.flat()))
 }
 
 const skillsPath = (configured: string | undefined, fallback: string) => {
@@ -43,9 +51,9 @@ const ignoreMissing = (error: NodeJS.ErrnoException) => {
 const scanRoot = async (
   root: SkillRoot,
   roots: SkillRoot[],
-): Promise<LocalSkill[]> => {
+): Promise<DiscoveredSkill[]> => {
   const directory = await opendir(root.path).catch(ignoreMissing)
-  const skills: LocalSkill[] = []
+  const skills: DiscoveredSkill[] = []
   if (!directory) return skills
   let inspected = 0
   for await (const entry of directory) {
@@ -69,7 +77,7 @@ const readEntry = async (
   root: SkillRoot,
   name: string,
   roots: SkillRoot[],
-): Promise<LocalSkill | undefined> => {
+): Promise<DiscoveredSkill | undefined> => {
   validateSkillPath(name)
   const path = await realpath(join(root.path, name))
   // 安装工具可将技能链接到另一个已知目录。拒绝跳出这些目录的链接。
@@ -81,7 +89,12 @@ const readEntry = async (
     const buffer = Buffer.alloc(8192)
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
     const text = buffer.toString('utf8', 0, bytesRead).replace(/^\uFEFF/, '')
-    return { source: root.source, name, description: descriptionOf(text, name) }
+    return {
+      source: root.source,
+      name,
+      description: descriptionOf(text, name),
+      path,
+    }
   } finally {
     await handle.close()
   }
