@@ -12,6 +12,19 @@ export const skillReferenceSchema = z
   .object({ id, digest: skillDigestSchema })
   .strict()
 
+export const localSkillsSchema = z
+  .array(
+    z
+      .object({
+        source: z.enum(['agents', 'codex', 'claude']),
+        name: z.string().min(1).max(240),
+        description: z.string().max(1024),
+      })
+      .strict(),
+  )
+  .max(600)
+export type LocalSkill = z.infer<typeof localSkillsSchema>[number]
+
 export const skillSourceSchema = z
   .object({
     id,

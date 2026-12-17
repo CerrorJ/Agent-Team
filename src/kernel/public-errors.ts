@@ -65,6 +65,8 @@ const messages: Record<string, string> = {
   GIT_BASELINE_CHANGED: '排队期间基准已改变，请创建新执行',
   STATE_UNCERTAIN: '旧执行状态待确认，禁止自动重跑',
   RUN_ACTIVE: '当前执行尚未结束',
+  TASK_ARCHIVED: '对话已删除',
+  TASK_ARCHIVE_LINKED: '请从所属团队对话删除；执行者试运行由成员页管理',
   TASK_NOT_READY: '任务尚不可执行，请先处理当前交付',
   TASK_INPUT_CLOSED: '已验收任务不能保存后续执行输入',
   TASK_SUPPLEMENT_LIMIT: '已达到单个任务的补充说明上限',

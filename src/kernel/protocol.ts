@@ -24,7 +24,7 @@ export * from './task-timeline-contracts.js'
 export * from './live-cli-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
-export const KERNEL_VERSION = '0.19.0'
+export const KERNEL_VERSION = '0.20.0'
 export const DATA_SCHEMA_VERSION = 13
 
 const requestBase = {
@@ -132,6 +132,9 @@ export const requestSchema = z.discriminatedUnion('method', [
     .strict(),
   z
     .object({ ...requestBase, method: z.literal('workspace.snapshot') })
+    .strict(),
+  z
+    .object({ ...requestBase, method: z.literal('workspace.localSkills') })
     .strict(),
   z
     .object({

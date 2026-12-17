@@ -7,6 +7,7 @@ import {
 } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { assertRoleCanExecute } from './role-execution-guard.js'
+import { assertTaskNotArchived } from './task-archive.js'
 
 export type TaskStartCommand = Extract<
   BusinessCommand,
@@ -20,6 +21,7 @@ export const taskForStart = (
 ): Task => {
   if (command.type === 'run.start') {
     const task = store.get('tasks', command.taskId, taskSchema)
+    assertTaskNotArchived(task)
     assertTeamStarted(store, task)
     if (task.purpose === 'role_trial' || task.purpose === 'team_parent')
       throw new Error('TASK_NOT_EXECUTABLE')
@@ -42,7 +44,9 @@ export const taskForStart = (
     .at(-1)
 
   if (latest?.id !== run.id) throw new Error('STALE_RUN: 请从最新一次执行重试')
-  return store.get('tasks', run.taskId, taskSchema)
+  const task = store.get('tasks', run.taskId, taskSchema)
+  assertTaskNotArchived(task)
+  return task
 }
 
 const assertTeamStarted = (store: WorkspaceStore, task: Task): void => {
@@ -74,6 +78,7 @@ export const teamForStart = (
   input: { taskId: string; expectedVersion: number },
 ) => {
   const parent = store.get('tasks', input.taskId, taskSchema)
+  assertTaskNotArchived(parent)
   if (parent.purpose !== 'team_parent') throw new Error('TASK_NOT_TEAM')
   if (parent.version !== input.expectedVersion)
     throw new Error('VERSION_CONFLICT')

@@ -20,6 +20,7 @@ import type { FeishuTransportFactory } from './feishu-transport.js'
 import { FeishuRolePairing } from './feishu-role-pairing.js'
 import { RoleFeishuRuntime } from './role-feishu-runtime.js'
 import type { SkillFetch } from './skill-download.js'
+import { scanLocalSkills } from './local-skills.js'
 import {
   WorkspaceMaintenance,
   isMaintenanceRequest,
@@ -156,6 +157,7 @@ export class EmbeddedKernel {
       return readRunPreview(this.store, request.id)
     if (request.method === 'workspace.taskTimeline')
       return taskTimelinePage(this.store, request.input)
+    if (request.method === 'workspace.localSkills') return scanLocalSkills()
     if (request.method === 'workspace.project.inspect')
       return inspectProject(this.store, request.input.projectId)
     if (request.method === 'kernel.cliCheck')

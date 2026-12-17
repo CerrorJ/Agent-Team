@@ -91,6 +91,7 @@ export const taskSchema = z
     teamSnapshot: teamVersionSchema.nullable().optional(),
     status: z.enum(['ready', 'in_progress', 'in_review', 'done']),
     createdAt: z.string().datetime(),
+    archivedAt: z.string().datetime().optional(),
   })
   .strict()
 
@@ -239,6 +240,13 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
       goal: longText,
       acceptanceCriteria: longText,
       requirementRef: requirementRefSchema.nullable().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('task.archive'),
+      taskId: id,
+      expectedVersion: version,
     })
     .strict(),
   z
