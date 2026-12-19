@@ -3,6 +3,7 @@ import { initializeProductSchema } from './product-schema.js'
 import { initializeHumanSchema } from './human-schema.js'
 import { initializeFeishuSchema } from './feishu-schema.js'
 import { initializeSkillSchema } from './skill-schema.js'
+import { initializeProjectFeishuSchema } from './project-feishu-schema.js'
 import { initializeRoleFeishuSchema } from './role-feishu-schema.js'
 
 /** M1 新增表与旧生命周期事件分离，迁移只新增，不改写 M0 历史。 */
@@ -73,10 +74,18 @@ export const initializeWorkspaceSchema = (database: DatabaseSync): void => {
   if (version < 6) initializeFeishuSchema(database)
   if (version < 7) initializeSkillSchema(database)
   initializeSnapshotContracts(database, version)
+  initializeChannelContracts(database, version)
+}
+
+const initializeChannelContracts = (
+  database: DatabaseSync,
+  version: number,
+) => {
   if (version < 12) initializeRoleFeishuSchema(database)
   // v13 扩展任务及 Run 的 JSON 输入快照，旧内核不得读取写入新字段的工作区。
   if (version < 13)
     database.exec('BEGIN IMMEDIATE; PRAGMA user_version=13; COMMIT;')
+  if (version < 14) initializeProjectFeishuSchema(database)
 }
 
 /** JSON 契约门禁只升版本，不重写已有业务对象；已发布迁移保持原语句。 */

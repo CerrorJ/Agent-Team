@@ -1,9 +1,14 @@
+import {
+  topicTransport,
+  type TopicTransport,
+} from './project-feishu-transport.js'
 import * as Lark from '@larksuiteoapi/node-sdk'
 import { createFeishuHttp } from './feishu-http.js'
 import { z } from 'zod'
 import type { FeishuBinding } from './feishu-contracts.js'
 
 export interface FeishuTransport {
+  topics?: TopicTransport
   start(): Promise<void>
   close(): void
   state():
@@ -46,6 +51,7 @@ export const createFeishuTransport: FeishuTransportFactory = (options) => {
   })
 
   return {
+    topics: topicTransport(client, options.binding),
     start: () => ws.start({ eventDispatcher: dispatcher }),
     close: () => ws.close({ force: true }),
     state: () => {

@@ -1,3 +1,5 @@
+import { ProjectFeishuRuntime } from './project-feishu-runtime.js'
+import { ProjectFeishuStore } from './project-feishu-store.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { WorkspaceService } from './workspace-service.js'
 import type { FeishuCredentialResolver } from './feishu-runtime.js'
@@ -15,6 +17,7 @@ export class RoleFeishuRuntime {
   >()
   private readonly retiring = new Set<Promise<void>>()
 
+  readonly projects: ProjectFeishuRuntime
   constructor(
     private readonly options: {
       store: WorkspaceStore
@@ -22,7 +25,46 @@ export class RoleFeishuRuntime {
       credentials?: FeishuCredentialResolver
       factory?: FeishuTransportFactory
     },
-  ) {}
+  ) {
+    this.projects = new ProjectFeishuRuntime(
+      new ProjectFeishuStore(options.store),
+      (roleId, bot, restart) => this.projectSession(roleId, bot, restart),
+      () => this.releaseUnused(),
+      (appId) => this.sessions.get(appId.toLowerCase())?.session,
+    )
+  }
+
+  private releaseUnused() {
+    const routes = new ProjectFeishuStore(this.options.store).routes()
+    for (const [key, entry] of this.sessions) {
+      if (
+        !entry.session.projectOnly ||
+        routes.some((route) => route.roleId === entry.roleId)
+      )
+        continue
+      this.sessions.delete(key)
+      entry.session.close()
+      this.retire(entry.session)
+    }
+  }
+
+  private async projectSession(
+    roleId: string,
+    bot: FeishuBinding,
+    restart: boolean,
+  ) {
+    if (!this.options.credentials) throw new Error('FEISHU_NOT_CONFIGURED')
+    const previous = this.sessions.get(bot.appId.toLowerCase())?.session
+    if (
+      previous?.matches(bot) &&
+      !restart &&
+      previous.connectionState() !== 'failed'
+    ) {
+      await previous.ready()
+      return previous
+    }
+    return this.connectApp(roleId, bot, previous?.projectOnly ?? true)
+  }
 
   async connect(input: {
     roleId: string
@@ -116,7 +158,8 @@ export class RoleFeishuRuntime {
   private async connectApp(
     roleId: string,
     binding: FeishuBinding,
-  ): Promise<void> {
+    projectOnly = false,
+  ): Promise<RoleFeishuSession> {
     if (!feishuAppIdSchema.safeParse(binding.appId).success)
       throw new Error('FEISHU_NOT_CONFIGURED')
     const appKey = binding.appId.toLowerCase()
@@ -126,12 +169,13 @@ export class RoleFeishuRuntime {
     const session = new RoleFeishuSession({
       ...this.options,
       binding,
+      projectOnly,
       credentials: this.options.credentials!,
     })
 
     this.sessions.set(appKey, { roleId, session })
-    if (previous) await this.retire(previous.session)
-    await session.start()
+    await session.start(previous ? this.retire(previous.session) : undefined)
+    return session
   }
 
   private retire(session: RoleFeishuSession): Promise<void> {

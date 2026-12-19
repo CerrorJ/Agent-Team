@@ -162,7 +162,7 @@ export class FeishuRolePairing {
       addons: {
         preset: false,
         scopes: {
-          tenant: ['im:message:send_as_bot', 'im:message.p2p_msg:readonly'],
+          tenant: botPermissions,
         },
         events: { items: { tenant: ['im.message.receive_v1'] } },
         callbacks: { items: ['card.action.trigger'] },
@@ -248,3 +248,10 @@ export class FeishuRolePairing {
     delete attempt.url
   }
 }
+
+const botPermissions = [
+  'im:message:send_as_bot',
+  'im:message.p2p_msg:readonly',
+  'im:chat:readonly',
+  'im:chat:create',
+]

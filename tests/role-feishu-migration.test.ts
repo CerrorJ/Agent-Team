@@ -1,3 +1,4 @@
+import { dropProjectFeishuSchema } from '../src/kernel/project-feishu-schema.js'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { test } from 'node:test'
@@ -25,7 +26,8 @@ const legacyFixture = (directory: string) => {
   )
   fixture.database.exec(journalEventsSchema)
   fixture.database.exec(
-    'DROP TABLE role_feishu_messages; PRAGMA user_version=11',
+    dropProjectFeishuSchema +
+      'DROP TABLE role_feishu_messages; PRAGMA user_version=11',
   )
   fixture.database
     .prepare('VACUUM INTO ?')

@@ -1,3 +1,4 @@
+import { dropProjectFeishuSchema } from '../src/kernel/project-feishu-schema.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -38,7 +39,8 @@ const makeLegacy = (data: string) => {
     ),
   )
   fixture.database.exec(
-    'DROP TABLE role_feishu_messages; PRAGMA user_version=8',
+    dropProjectFeishuSchema +
+      'DROP TABLE role_feishu_messages; PRAGMA user_version=8',
   )
   fixture.database.prepare('VACUUM INTO ?').run(join(data, 'kernel.sqlite'))
   fixture.database.close()

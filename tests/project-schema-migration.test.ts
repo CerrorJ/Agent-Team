@@ -1,3 +1,4 @@
+import { dropProjectFeishuSchema } from '../src/kernel/project-feishu-schema.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -37,7 +38,8 @@ const legacyWorkspace = (directory: string) => {
 
   const original = rows()
   fixture.database.exec(
-    'DROP TABLE role_feishu_messages; PRAGMA user_version=9',
+    dropProjectFeishuSchema +
+      'DROP TABLE role_feishu_messages; PRAGMA user_version=9',
   )
   fixture.database
     .prepare('VACUUM INTO ?')

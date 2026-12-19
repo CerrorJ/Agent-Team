@@ -1,3 +1,4 @@
+import { ProjectFeishuStore } from './project-feishu-store.js'
 import { z } from 'zod'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { FeishuBinding } from './feishu-contracts.js'
@@ -27,8 +28,28 @@ export const assertFeishuActionRoute = (input: {
   binding: FeishuBinding
   requestId: string
   bindingId: string | undefined
+  messageId: string | undefined
 }): void => {
   const route = requestBinding(input.store, input.requestId)
+  const request = new HumanStore(input.store).get(input.requestId)
+  const project = new ProjectFeishuStore(input.store).route(request.projectId)
+  if (project) {
+    const card = input.store.database
+      .prepare(
+        `SELECT 1 FROM project_cards WHERE scope=? AND version=? AND
+      run_id=? AND task_id=? AND message_id=?`,
+      )
+      .get(
+        project.scope,
+        project.version,
+        request.runId,
+        request.taskId,
+        input.messageId ?? '',
+      )
+
+    if (!card || project.chatId !== input.binding.chatId)
+      throw new Error('FEISHU_IDENTITY_MISMATCH')
+  }
   if (route === undefined && input.bindingId === undefined) return
   if (!route || route.id !== input.binding.id || input.bindingId !== route.id)
     throw new Error('FEISHU_IDENTITY_MISMATCH')
@@ -36,5 +57,11 @@ export const assertFeishuActionRoute = (input: {
 
 const requestBinding = (store: WorkspaceStore, requestId: string) => {
   const request = new HumanStore(store).get(requestId)
+  const channel = new ProjectFeishuStore(store)
+  if (channel.version(request.projectId) > 0) {
+    const route = channel.route(request.projectId)
+    if (!route) throw new Error('FEISHU_IDENTITY_MISMATCH')
+    return channel.binding(route)
+  }
   return store.get('runs', request.runId, runSchema).roleSnapshot.feishuBinding
 }

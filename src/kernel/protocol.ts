@@ -1,3 +1,5 @@
+import { projectFeishuInputSchema } from './project-feishu-contracts.js'
+export * from './project-feishu-contracts.js'
 import { z } from 'zod'
 import { businessCommandSchema } from './business-contracts.js'
 import { preflightInputSchema } from './preflight-contracts.js'
@@ -24,8 +26,8 @@ export * from './task-timeline-contracts.js'
 export * from './live-cli-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
-export const KERNEL_VERSION = '0.20.1'
-export const DATA_SCHEMA_VERSION = 13
+export const KERNEL_VERSION = '0.21.0'
+export const DATA_SCHEMA_VERSION = 14
 
 const requestBase = {
   protocolVersion: z.literal(PROTOCOL_VERSION),
@@ -35,6 +37,13 @@ const requestBase = {
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
   z.object({ ...requestBase, method: z.literal('kernel.handshake') }).strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('feishu.project'),
+      input: projectFeishuInputSchema,
+    })
+    .strict(),
   z.object({ ...requestBase, method: z.literal('kernel.health') }).strict(),
   z
     .object({
@@ -245,6 +254,7 @@ export const handshakeSchema = z
         'human-workflow',
         'feishu-channel',
         'role-feishu-routing',
+        'project-feishu-topics',
         'skills',
         'workspace-backup',
         'environment-diagnostics',

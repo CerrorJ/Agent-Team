@@ -27,7 +27,10 @@ const callbackSchema = z.object({
   app_id: z.string(),
   tenant_key: z.string(),
   operator: z.object({ open_id: z.string(), tenant_key: z.string() }),
-  context: z.object({ open_chat_id: z.string() }),
+  context: z.object({
+    open_chat_id: z.string(),
+    open_message_id: z.string().max(200).optional(),
+  }),
   action: z.object({
     value: actionSchema,
     form_value: z.record(z.string(), z.unknown()).default({}),
@@ -57,6 +60,7 @@ export const applyFeishuAction = (options: {
     binding,
     requestId: event.action.value.requestId,
     bindingId: event.action.value.bindingId,
+    messageId: event.context.open_message_id,
   })
   const command = decisionCommand(options.store, event.action)
   // 同一平台事件必须产生同一命令键；状态与回执在共享事务提交，重投不会再次续接。

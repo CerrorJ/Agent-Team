@@ -1,3 +1,5 @@
+import { ProjectFeishuStore } from './project-feishu-store.js'
+import { flushProjectCard } from './project-feishu-notifications.js'
 import { z } from 'zod'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { WorkspaceService } from './workspace-service.js'
@@ -19,6 +21,7 @@ export interface RoleFeishuSessionOptions {
   service: WorkspaceService
   binding: FeishuBinding
   credentials: FeishuCredentialResolver
+  projectOnly?: boolean
   factory?: FeishuTransportFactory
 }
 
@@ -33,7 +36,30 @@ export class RoleFeishuSession {
 
   constructor(private readonly options: RoleFeishuSessionOptions) {}
 
-  async start(): Promise<void> {
+  private starting: Promise<void> | undefined
+  get projectOnly() {
+    return this.options.projectOnly ?? false
+  }
+  matches(bot: FeishuBinding) {
+    return this.options.binding.id === bot.id
+  }
+  connectionState() {
+    return this.transport?.state() ?? this.phase
+  }
+  topicApi() {
+    if (!this.transport?.topics) throw new Error('FEISHU_NOT_CONFIGURED')
+    return this.transport.topics
+  }
+  ready() {
+    return this.starting
+  }
+  start(previous?: Promise<void>) {
+    this.starting = previous
+      ? previous.then(() => this.initialize())
+      : this.initialize()
+    return this.starting
+  }
+  private async initialize(): Promise<void> {
     if (this.closed) return
     this.phase = 'connecting'
     let secret: string
@@ -93,6 +119,7 @@ export class RoleFeishuSession {
   }
 
   private bindings(): FeishuBinding[] {
+    if (this.projectOnly) return []
     return new RoleFeishuStore(this.options.store)
       .bindings()
       .filter(
@@ -112,11 +139,18 @@ export class RoleFeishuSession {
         raw,
       })
 
+      if (
+        this.projectOnly &&
+        !new ProjectFeishuStore(this.options.store)
+          .routes()
+          .some((route) => route.scope === binding.id)
+      )
+        throw new Error('FEISHU_IDENTITY_MISMATCH')
       applyFeishuAction({ ...this.options, binding, raw })
       return {
         toast: {
           type: 'success',
-          content: '决定已提交，请以纬舟中的最新状态为准',
+          content: '决定已提交，请以拾线中的最新状态为准',
         },
       }
     } catch (error) {
@@ -154,7 +188,22 @@ export class RoleFeishuSession {
             : 'FEISHU_NETWORK_FAILED'
       }
     }
+    await this.flushProjects()
     this.errorCode = failure
+  }
+
+  private async flushProjects() {
+    const { store } = this.options
+    const channel = new ProjectFeishuStore(store)
+    for (const route of channel.routes()) {
+      if (this.closed || !this.transport) return
+      try {
+        if (this.matches(channel.bot(route)))
+          await flushProjectCard({ store, route, transport: this.transport })
+      } catch {
+        continue
+      }
+    }
   }
 
   private networkFailed(): void {

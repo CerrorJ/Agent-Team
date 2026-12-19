@@ -160,3 +160,66 @@ test(
     }
   },
 )
+
+test('实际 SDK 按话题模式创建群、核验、发根卡和话题回复，拒绝普通群及跨租户群', async () => {
+  const { topicTransport } =
+    await import('../src/kernel/project-feishu-transport.js')
+
+  const { syntheticBinding } = await import('./helpers/role-feishu-fixture.js')
+  const bot = syntheticBinding('b')
+  const bodies: unknown[] = []
+  let group = {
+    tenant_key: bot.tenantKey,
+    chat_mode: 'group',
+    group_message_type: 'thread',
+  }
+
+  const adapter: AxiosAdapter = async (config) => {
+    const token = config.url!.includes('tenant_access_token')
+    if (!token && config.method === 'post' && config.data)
+      bodies.push(JSON.parse(String(config.data)))
+
+    const data = token
+      ? { code: 0, tenant_access_token: 'synthetic', expire: 7200 }
+      : {
+          code: 0,
+          data: {
+            ...group,
+            chat_id: 'oc_project',
+            message_id: 'om_root',
+            thread_id: 'omt_topic',
+          },
+        }
+
+    return { data, config, status: 200, statusText: 'OK', headers: {} }
+  }
+
+  const client = new Lark.Client({
+    appId: bot.appId,
+    appSecret: 'synthetic',
+    logger,
+    httpInstance: createFeishuHttp({ adapter }),
+  })
+
+  const api = topicTransport(client, bot)
+  const chatId = await api.create('测试', 'test')
+  assert.equal((await api.verify(chatId)).chatId, 'oc_project')
+  const card = { uuid: 'root', content: '{}', chatId }
+  const root = await api.publish(card)
+  assert.equal(root.threadId, 'omt_topic')
+  await api.publish({ ...card, uuid: 'reply', root: root.messageId })
+  assert.equal(
+    (bodies[0] as { group_message_type: string }).group_message_type,
+    'thread',
+  )
+  assert.equal(
+    (bodies[2] as { reply_in_thread: boolean }).reply_in_thread,
+    true,
+  )
+  group = { ...group, group_message_type: 'chat' }
+  await assert.rejects(api.verify(chatId), /FEISHU_GROUP_INVALID/)
+  group = { ...group, chat_mode: 'topic' }
+  await api.verify(chatId)
+  group = { ...group, tenant_key: 'other' }
+  await assert.rejects(api.verify(chatId), /FEISHU_GROUP_INVALID/)
+})
