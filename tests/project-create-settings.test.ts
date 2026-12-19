@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -8,6 +8,8 @@ import { ownedTempDirectory } from './helpers/owned-temp-directory.js'
 import { workspaceFixture } from './helpers/run-fixture.js'
 import { WorkspaceService } from '../src/kernel/workspace-service.js'
 import { businessCommandSchema } from '../src/kernel/business-contracts.js'
+import { projectBaseline } from '../src/kernel/git-workspace.js'
+import { inspectProject } from '../src/kernel/project-inspection.js'
 
 test('真实 Git 创建项目：仅保存允许字段，旧省略命令重放兼容，新配置原子写入', async () => {
   const temporary = ownedTempDirectory('weftpilot-project-create-')
@@ -45,6 +47,14 @@ test('真实 Git 创建项目：仅保存允许字段，旧省略命令重放兼
 
   try {
     const before = store.snapshot()
+    assert.throws(
+      () =>
+        service.command({
+          key,
+          command: { ...base, defaultBranch: 'missing' },
+        }),
+      /GIT_BRANCH_INVALID/,
+    )
     assert.throws(
       () =>
         service.command({
@@ -111,6 +121,56 @@ test('真实 Git 创建项目：仅保存允许字段，旧省略命令重放兼
       }),
       '',
     )
+  } finally {
+    await service.shutdown()
+    database.close()
+    temporary.remove()
+  }
+})
+
+test('普通文件夹登记不初始化 Git，后续执行采用已有提交的当前分支', async () => {
+  const temporary = ownedTempDirectory('linepin-local-project-')
+  const { database, store } = workspaceFixture({ persistRun: false })
+  const service = new WorkspaceService({ store, dataDirectory: 'unused' })
+  try {
+    const id = service.command({
+      key: randomUUID(),
+      command: {
+        type: 'project.create',
+        name: '普通目录',
+        repositoryPath: temporary.directory,
+        defaultBranch: 'main',
+      },
+    }).id
+
+    const project = store.snapshot().projects.find((item) => item.id === id)!
+    assert.equal(project.repositoryPath, temporary.directory)
+    assert.equal(project.gitAtRegistration, false)
+    assert.equal(project.gitUrl, '')
+    assert.equal(existsSync(join(temporary.directory, '.git')), false)
+
+    const git = (args: string[]) =>
+      execFileSync('git', args, {
+        cwd: temporary.directory,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim()
+
+    git(['init', '-b', 'master'])
+    git([
+      '-c',
+      'user.name=Linepin Test',
+      '-c',
+      'user.email=test@linepin.invalid',
+      'commit',
+      '--allow-empty',
+      '-m',
+      'baseline',
+    ])
+    assert.equal(projectBaseline(project), git(['rev-parse', 'HEAD']))
+    const inspected = inspectProject(store, id)
+    assert.equal(inspected.defaultBranch, 'master')
+    assert.equal(inspected.git.state, 'verified')
   } finally {
     await service.shutdown()
     database.close()

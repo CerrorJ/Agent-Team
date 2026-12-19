@@ -1,5 +1,6 @@
 import type { CliCheckInput, CliCheckResult } from './cli-check-contracts.js'
 import { cliCheckResultSchema } from './cli-check-contracts.js'
+import { readCliModels } from './cli-model-probe.js'
 import { readCodexUsage } from './codex-usage-probe.js'
 import type { CliUsage } from './live-cli-contracts.js'
 
@@ -28,6 +29,7 @@ const classify = (input: CliCheckInput, outcome: CliProbeOutcome) => {
   if (!outcome.confirmedEnded)
     return { state: 'uncertain', code: 'CLI_CHECK_STOP_UNCERTAIN' }
   if (outcome.failure) return failureResult(outcome.failure)
+  if (input.check === 'models') return modelState(input.cli, outcome)
   if (input.check === 'version') return readVersion(input.cli, outcome)
   if (input.check === 'usage')
     return usageState(
@@ -57,6 +59,15 @@ export const claudeUsageCheckResult = (
     modelConnection: 'unverified',
     ...usageState(usage ?? undefined),
   })
+
+const modelState = (cli: CliCheckInput['cli'], outcome: CliProbeOutcome) => {
+  const models =
+    outcome.exitCode === 0 ? readCliModels(cli, outcome.output) : []
+
+  return models.length
+    ? { state: 'passed', code: 'CLI_MODELS_READ', models }
+    : { state: 'unavailable', code: 'CLI_MODELS_UNAVAILABLE' }
+}
 
 const usageState = (usage: CliUsage | undefined) =>
   usage

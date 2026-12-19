@@ -1,5 +1,11 @@
 import { runGitCommand } from './git-command.js'
-import { existsSync, realpathSync, mkdtempSync, rmdirSync } from 'node:fs'
+import {
+  existsSync,
+  realpathSync,
+  mkdtempSync,
+  rmdirSync,
+  statSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { relative, resolve, isAbsolute, join } from 'node:path'
 import type { Project, Run } from './business-contracts.js'
@@ -21,6 +27,7 @@ export const inspectProjectRepository = (
   input: {
     repositoryPath: string
     defaultBranch: string
+    gitAtRegistration?: boolean | undefined
   },
   query: (cwd: string, args: string[]) => string = git,
 ) => {
@@ -28,7 +35,13 @@ export const inspectProjectRepository = (
 
   if (relative(repositoryPath, root))
     throw new Error('GIT_ROOT_REQUIRED: 请选择仓库根目录')
-  const baselineCommit = branchCommit(root, input.defaultBranch, query)
+
+  const defaultBranch =
+    input.gitAtRegistration === false
+      ? checkedOutBranch(root, query)
+      : input.defaultBranch
+
+  const baselineCommit = branchCommit(root, defaultBranch, query)
 
   let gitUrl = ''
   try {
@@ -36,7 +49,65 @@ export const inspectProjectRepository = (
   } catch {
     /* 本地仓库可以没有 origin，不制造地址。 */
   }
-  return { repositoryPath: root, gitUrl, baselineCommit }
+  return { repositoryPath: root, gitUrl, defaultBranch, baselineCommit }
+}
+
+/** 注册本机目录与 Git 执行预检分开。子目录不继承父仓库的执行授权。 */
+export const inspectProjectRegistration = (input: {
+  repositoryPath: string
+  defaultBranch: string
+}) => {
+  let directory: string
+  try {
+    directory = realpathSync.native(input.repositoryPath)
+    if (!statSync(directory).isDirectory())
+      throw new Error('PROJECT_FOLDER_REQUIRED')
+  } catch {
+    throw new Error('PROJECT_FOLDER_REQUIRED')
+  }
+  const root = readRegistrationFact(() => repositoryRoot(directory, git).root)
+  const gitAtRegistration = root !== undefined && !relative(directory, root)
+  if (gitAtRegistration)
+    assertRegistrationBranch(directory, input.defaultBranch)
+
+  const origin = gitAtRegistration
+    ? readRegistrationFact(() =>
+        git(directory, ['config', '--get', 'remote.origin.url']),
+      )
+    : undefined
+
+  return {
+    repositoryPath: directory,
+    gitUrl: origin ? redactGitUrl(origin) : '',
+    gitAtRegistration,
+  }
+}
+
+const readRegistrationFact = (query: () => string): string | undefined => {
+  try {
+    return query()
+  } catch {
+    return undefined
+  }
+}
+
+const checkedOutBranch = (directory: string, query: typeof git): string => {
+  const branch = readRegistrationFact(() =>
+    query(directory, ['symbolic-ref', '--quiet', '--short', 'HEAD']),
+  )
+
+  if (!branch) throw new Error('GIT_BRANCH_INVALID')
+  return branch
+}
+
+/** 空 Git 仓库可以注册；首次提交必须在所选择的分支上完成。 */
+const assertRegistrationBranch = (directory: string, branch: string): void => {
+  const head = readRegistrationFact(() =>
+    git(directory, ['rev-parse', '--verify', 'HEAD^{commit}']),
+  )
+
+  if (!head && checkedOutBranch(directory, git) === branch) return
+  branchCommit(directory, branch, git)
 }
 
 /** 启动时再次预检，既有脏文件只报错，不 reset/clean 或隐式提交。 */

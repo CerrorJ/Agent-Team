@@ -24,7 +24,7 @@ export * from './task-timeline-contracts.js'
 export * from './live-cli-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
-export const KERNEL_VERSION = '0.16.1'
+export const KERNEL_VERSION = '0.20.1'
 export const DATA_SCHEMA_VERSION = 13
 
 const requestBase = {
@@ -52,6 +52,34 @@ export const requestSchema = z.discriminatedUnion('method', [
     .strict(),
   z
     .object({ ...requestBase, method: z.literal('kernel.diagnostics') })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('feishu.pair.start'),
+      name: z.string().trim().min(1).max(80),
+    })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('feishu.pair.status'),
+      id: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('feishu.pair.credentials'),
+      id: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('feishu.pair.cancel'),
+      id: z.string().uuid(),
+    })
     .strict(),
   z.object({ ...requestBase, method: z.literal('feishu.connect') }).strict(),
   z.object({ ...requestBase, method: z.literal('feishu.disconnect') }).strict(),
@@ -104,6 +132,9 @@ export const requestSchema = z.discriminatedUnion('method', [
     .strict(),
   z
     .object({ ...requestBase, method: z.literal('workspace.snapshot') })
+    .strict(),
+  z
+    .object({ ...requestBase, method: z.literal('workspace.localSkills') })
     .strict(),
   z
     .object({

@@ -6,7 +6,7 @@ import { usageWindowSchema, type CliUsage } from './live-cli-contracts.js'
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
-const readJson = (line: string): Record<string, unknown> => {
+export const readCliJson = (line: string): Record<string, unknown> => {
   try {
     const message: unknown = JSON.parse(line)
     return isRecord(message) ? message : {}
@@ -25,10 +25,16 @@ export const startCodexUsageProbe = (cwd: string) =>
   })
 
 /** Only initialize and read the signed-in CLI account's rate limits. No turn is started. */
-export const requestCodexUsage = (child: {
-  stdin: Writable
-  stdout: Readable
-}) => {
+type RpcChild = { stdin: Writable; stdout: Readable }
+export const requestCodexUsage = (child: RpcChild) =>
+  requestCodex(child, 'account/rateLimits/read')
+export const requestCodexModels = (child: RpcChild) =>
+  requestCodex(child, 'model/list')
+
+const requestCodex = (
+  child: RpcChild,
+  method: 'account/rateLimits/read' | 'model/list',
+) => {
   const lines = createInterface({ input: child.stdout })
 
   const send = (value: object) =>
@@ -37,7 +43,7 @@ export const requestCodexUsage = (child: {
   let initialized = false
   child.stdin.on('error', () => lines.close())
   lines.on('line', (line) => {
-    const message = readJson(line)
+    const message = readCliJson(line)
     if (
       message.id === usageId ||
       (message.id === handshakeId && message.error)
@@ -51,7 +57,13 @@ export const requestCodexUsage = (child: {
     ) {
       initialized = true
       send({ method: 'initialized' })
-      send({ id: usageId, method: 'account/rateLimits/read' })
+      send({
+        id: usageId,
+        method,
+        ...(method === 'model/list'
+          ? { params: { limit: 64, includeHidden: false } }
+          : {}),
+      })
     }
   })
   send({
@@ -67,7 +79,7 @@ export const readCodexUsage = (
 ): CliUsage | undefined => {
   const response = output
     .split(/\r?\n/)
-    .map(readJson)
+    .map(readCliJson)
     .find((line) => line.id === usageId)
 
   if (!isRecord(response?.result)) return undefined

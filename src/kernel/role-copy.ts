@@ -28,6 +28,7 @@ export const copyRole = (input: {
   const role = roleVersionSchema.parse({
     ...source,
     feishuBinding: null,
+    builtin: undefined,
     id,
     version: 1,
     name: command.name,

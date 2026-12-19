@@ -11,6 +11,7 @@ import {
   type TaskUpdateRunInput,
 } from './task-run-input-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
+import { assertTaskNotArchived } from './task-archive.js'
 
 /** 写入任务的下一次执行输入；Run 快照、审批和同一次 Run 的续接均独立保存。 */
 export const updateTaskRunInput = (
@@ -18,6 +19,7 @@ export const updateTaskRunInput = (
   command: TaskUpdateRunInput,
 ) => {
   const task = store.get('tasks', command.taskId, taskSchema)
+  assertTaskNotArchived(task)
   const { supplement, modelProfileRef } = command
 
   const existing = hasSavedSupplement(task, supplement)

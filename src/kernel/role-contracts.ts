@@ -25,6 +25,8 @@ export const roleReadinessSchema = z
     latestTrialRunId: id.nullable(),
     failureCode: z.string().nullable(),
     updatedAt: z.string().datetime(),
+    // 归档时间；存在即表示角色已被用户删除，不再随配置版本重置。
+    archivedAt: z.string().datetime().optional(),
   })
   .strict()
 
@@ -51,6 +53,12 @@ export const roleCommandSchemas = [
     .strict(),
   z
     .object({
+      type: z.literal('role.ensureBuiltin'),
+      cli: z.enum(['codex', 'claude']),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('role.trial'),
       roleId: id,
       expectedRoleVersion: z.number().int().positive(),
@@ -64,6 +72,13 @@ export const roleCommandSchemas = [
       expectedRoleVersion: z.number().int().positive(),
       expectedReadinessVersion: z.number().int().nonnegative(),
       enabled: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('role.archive'),
+      roleId: id,
+      expectedReadinessVersion: z.number().int().nonnegative(),
     })
     .strict(),
 ] as const

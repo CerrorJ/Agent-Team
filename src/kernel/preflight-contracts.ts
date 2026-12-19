@@ -32,9 +32,10 @@ export const taskPreflightSchema = z
     configurationFingerprint: configurationFingerprintSchema.nullable(),
     project: projectSchema
       .extend({
-        baselineCommit: z.string().regex(/^[a-f0-9]{40,64}$/),
+        baselineCommit: z.string().regex(/^([a-f0-9]{40,64})?$/),
         currentBranch: z.string().nullable(),
-        currentCommit: z.string().regex(/^[a-f0-9]{40,64}$/),
+        currentCommit: z.string().regex(/^([a-f0-9]{40,64})?$/),
+        workspaceMode: z.enum(['isolated', 'shared']),
       })
       .nullable(),
     tasks: z

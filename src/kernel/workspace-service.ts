@@ -8,6 +8,8 @@ import { acceptDelivery } from './acceptance-command.js'
 import { LocalScheduler } from './local-scheduler.js'
 import { saveProductObject, isProductCommand } from './product-commands.js'
 import { prepareRoleCommand, isRoleLifecycleCommand } from './role-commands.js'
+import { isBuiltinRoleCommand, prepareBuiltinRole } from './builtin-roles.js'
+import { isRoleArchiveCommand, prepareRoleArchive } from './role-archive.js'
 import { prepareTeamCommand, isTeamCommand } from './team-commands.js'
 import type { CliExecutionPort } from './run-execution.js'
 import type { CredentialResolver } from './credential-contracts.js'
@@ -21,6 +23,7 @@ import { SkillStore, type SkillCommand } from './skill-store.js'
 import { SkillRuntime } from './skill-runtime.js'
 import type { SkillFetch } from './skill-download.js'
 import { updateTaskRunInput } from './task-run-input.js'
+import { archiveTask } from './task-archive.js'
 
 export interface CommandOutcome {
   id: string
@@ -109,10 +112,13 @@ export class WorkspaceService {
       return () => new SkillStore(store).command(command as SkillCommand)
     if (command.type === 'feishu.save')
       return () => new FeishuStore(store).save(command)
+    if (command.type === 'task.archive') return () => archiveTask(store, command)
     if (command.type === 'task.updateRunInput')
       return () => updateTaskRunInput(store, command)
     if (isProductCommand(command))
       return () => saveProductObject({ store, command })
+    if (isBuiltinRoleCommand(command)) return prepareBuiltinRole(store, command)
+    if (isRoleArchiveCommand(command)) return prepareRoleArchive(store, command)
     if (isRoleLifecycleCommand(command))
       return prepareRoleCommand({ store, command, dataDirectory })
     if (isTeamCommand(command))

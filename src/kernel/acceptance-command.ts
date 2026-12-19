@@ -6,6 +6,7 @@ import {
   type BusinessCommand,
 } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
+import { assertTaskNotArchived } from './task-archive.js'
 
 /** 验收针对确切交付；旧交付、旧任务版本和重复决定不能改变新执行。 */
 export const acceptDelivery = (input: {
@@ -15,6 +16,7 @@ export const acceptDelivery = (input: {
   const { store, command } = input
   const delivery = store.get('deliveries', command.deliveryId, deliverySchema)
   const task = store.get('tasks', delivery.taskId, taskSchema)
+  assertTaskNotArchived(task)
   if (task.version !== command.expectedTaskVersion)
     throw new Error('VERSION_CONFLICT: 任务已改变')
   if (task.status !== 'in_review')

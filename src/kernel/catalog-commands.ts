@@ -7,13 +7,15 @@ import {
   type RoleVersion,
   type Task,
 } from './business-contracts.js'
-import { inspectProjectRepository } from './git-workspace.js'
+import { inspectProjectRegistration } from './git-workspace.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import { SkillStore } from './skill-store.js'
 import { resolveRoleConfiguration } from './role-configuration.js'
 import { copyRole } from './role-copy.js'
+import { assertNotBuiltin } from './builtin-roles.js'
+import { assertNotArchived, assertRoleIdNotArchived } from './role-archive.js'
 import { resolveRoleFeishu } from './role-feishu-binding.js'
 import {
   modelProfileSchema,
@@ -40,7 +42,7 @@ export const prepareCatalogCommand = (input: {
   const { command, store } = input
   switch (command.type) {
     case 'project.create': {
-      const inspected = inspectProjectRepository(command)
+      const inspected = inspectProjectRegistration(command)
       return () => registerProject({ store, command, inspected })
     }
     case 'project.configure':
@@ -61,6 +63,11 @@ const saveRole = (
   if (!command.id && command.expectedVersion !== 0)
     throw new Error('VERSION_CONFLICT: 新角色的预期版本必须为零')
   const id = command.id ?? randomUUID()
+  if (command.id) {
+    const current = store.get('role_versions', command.id, roleVersionSchema)
+    assertNotBuiltin(current)
+    assertNotArchived(store, current)
+  }
   const configuration = resolveRoleConfiguration({ store, command, id })
 
   const profile = resolveRoleModel(store, command)
@@ -118,7 +125,7 @@ const createTask = (
   command: Extract<BusinessCommand, { type: 'task.create' }>,
 ) => {
   store.get('projects', command.projectId, projectSchema)
-  store.get('role_versions', command.roleId, roleVersionSchema)
+  assertRoleIdNotArchived(store, command.roleId)
   if (command.requirementRef) {
     const requirement = new ProductStore(store).get(
       'requirement_versions',

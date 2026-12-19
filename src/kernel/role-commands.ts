@@ -6,11 +6,13 @@ import {
   type BusinessCommand,
   type Task,
 } from './business-contracts.js'
-import { projectBaseline } from './git-workspace.js'
+import { executionBaseline } from './run-workspace.js'
 import { createTaskRun } from './run-commands.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { SkillStore } from './skill-store.js'
+import { assertNotBuiltin } from './builtin-roles.js'
+import { assertNotArchived } from './role-archive.js'
 
 type RoleCommand = Extract<
   BusinessCommand,
@@ -30,6 +32,8 @@ export const prepareRoleCommand = (input: {
   const role = store.get('role_versions', command.roleId, roleVersionSchema)
   if (role.version !== command.expectedRoleVersion)
     throw new Error('VERSION_CONFLICT')
+  assertNotBuiltin(role)
+  assertNotArchived(store, role)
   if (command.type === 'role.setEnabled')
     return () => setEnabled(store, command)
   new SkillStore(store).resolve(role.skills)
@@ -45,7 +49,7 @@ export const prepareRoleCommand = (input: {
 
   if (active) throw new Error('ROLE_TRIAL_ACTIVE')
   const project = store.get('projects', command.projectId, projectSchema)
-  const baselineCommit = projectBaseline(project)
+  const baselineCommit = executionBaseline(project)
   return () => createTrial({ ...input, command, baselineCommit })
 }
 

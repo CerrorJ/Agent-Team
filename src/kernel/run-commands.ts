@@ -9,10 +9,10 @@ import {
   type Task,
 } from './business-contracts.js'
 import {
-  projectBaseline,
-  runWorkDirectory,
-  inspectProjectExecution,
-} from './git-workspace.js'
+  executionBaseline,
+  inspectExecutionWorkspace,
+  plannedRunWorkspace,
+} from './run-workspace.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { captureTaskConfiguration } from './run-snapshots.js'
 import { assertTaskCanStart, taskForStart } from './execution-eligibility.js'
@@ -37,10 +37,12 @@ export const prepareRunCommand = (input: {
   const project = store.get('projects', task.projectId, projectSchema)
 
   const repository = command.expectedConfigurationFingerprint
-    ? inspectProjectExecution(project)
+    ? inspectExecutionWorkspace(project)
     : undefined
 
-  const baselineCommit = repository?.baselineCommit ?? projectBaseline(project)
+  const baselineCommit =
+    repository?.baselineCommit ?? executionBaseline(project)
+
   return () => {
     assertExecutionFingerprint(store, command, repository)
     return createTaskRun({
@@ -78,10 +80,11 @@ export const createTaskRun = (input: {
     ...captureTaskConfiguration(store, task, id),
     baselineCommit: input.baselineCommit,
     feedbackSnapshot: retryFeedback(store, previous.at(-1)),
-    executionBranch: `weftpilot/run-${id}`,
-    workDirectory: runWorkDirectory({
+    ...plannedRunWorkspace({
+      project: store.get('projects', task.projectId, projectSchema),
+      baselineCommit: input.baselineCommit,
       dataDirectory: input.dataDirectory,
-      runId: id,
+      run: { id, purpose: task.purpose },
     }),
     createdAt: new Date().toISOString(),
     startedAt: null,

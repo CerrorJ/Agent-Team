@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, lstatSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, lstatSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { z } from 'zod'
 import type { Run } from './business-contracts.js'
@@ -26,11 +26,16 @@ export const prepareRunSkills = (input: {
   )
 
   const root = join(run.workDirectory, runSkillDirectoryName(run))
-  if (run.continuation) {
+  const shared = run.workspaceMode === 'shared'
+  if (run.continuation && !shared) {
     verifyRunSkills(input.store, run)
     return
   }
-  if (existsSync(root)) throw new Error('SKILL_PATH_INVALID')
+  // 共享目录每段重新放入固定版本、结束即移除；上次异常退出遗留的本Run目录先清掉。
+  if (existsSync(root)) {
+    if (!shared) throw new Error('SKILL_PATH_INVALID')
+    removeSharedRunSkills(run)
+  }
   mkdirSync(root, { mode: 0o700 })
   for (const skill of skills) {
     const source = skillStoragePath(input.dataDirectory, skill.id, 'versions')
@@ -59,6 +64,15 @@ export const verifyRunSkills = (store: WorkspaceStore, run: Run): void => {
     false,
   ))
     verifySkillDirectory(join(root, skill.id), skill)
+}
+
+/** 共享目录是用户自己的文件夹：只删除本Run命名的技能目录，不留在项目里。 */
+export const removeSharedRunSkills = (run: Run): void => {
+  if (run.workspaceMode !== 'shared' || !run.roleSnapshot.skills.length) return
+  rmSync(join(run.workDirectory, runSkillDirectoryName(run)), {
+    recursive: true,
+    force: true,
+  })
 }
 
 export const runSkillContext = (run: Run): string => {

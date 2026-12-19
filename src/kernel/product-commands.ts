@@ -11,6 +11,7 @@ import {
   requirementVersionSchema,
   teamVersionSchema,
 } from './product-contracts.js'
+import { assertRoleIdNotArchived } from './role-archive.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { resolveRequirementMetadata } from './requirement-metadata.js'
 import { resolveTeamConfiguration } from './team-configuration.js'
@@ -140,6 +141,5 @@ const validateTeam = (
     !command.roleIds.includes(command.coordinatorRoleId)
   )
     throw new Error('TEAM_CONFIG_INVALID')
-  for (const id of command.roleIds)
-    store.get('role_versions', id, roleVersionSchema)
+  for (const id of command.roleIds) assertRoleIdNotArchived(store, id)
 }

@@ -17,8 +17,10 @@ import {
   type FeishuCredentialResolver,
 } from './feishu-runtime.js'
 import type { FeishuTransportFactory } from './feishu-transport.js'
+import { FeishuRolePairing } from './feishu-role-pairing.js'
 import { RoleFeishuRuntime } from './role-feishu-runtime.js'
 import type { SkillFetch } from './skill-download.js'
+import { scanLocalSkills } from './local-skills.js'
 import {
   WorkspaceMaintenance,
   isMaintenanceRequest,
@@ -60,6 +62,7 @@ export class EmbeddedKernel {
   private readonly roleFeishu: RoleFeishuRuntime
   private readonly maintenance: WorkspaceMaintenance
   private readonly cliInspection: CliInspection
+  private readonly pairing = new FeishuRolePairing()
   private stopped = false
   private stopping: Promise<{ state: 'stopped' }> | undefined
   readonly handshake: KernelHandshake
@@ -154,10 +157,13 @@ export class EmbeddedKernel {
       return readRunPreview(this.store, request.id)
     if (request.method === 'workspace.taskTimeline')
       return taskTimelinePage(this.store, request.input)
+    if (request.method === 'workspace.localSkills') return scanLocalSkills()
     if (request.method === 'workspace.project.inspect')
       return inspectProject(this.store, request.input.projectId)
     if (request.method === 'kernel.cliCheck')
       return this.inspectCli(request.input)
+    if (request.method.startsWith('feishu.pair.'))
+      return this.pairing.dispatch(request)
     if (request.method.startsWith('feishu.'))
       return this.channelRequest(request)
     return this.execute(request)
@@ -233,6 +239,7 @@ export class EmbeddedKernel {
 
   private async close(): Promise<{ state: 'stopped' }> {
     if (!this.stopped) {
+      this.pairing.close()
       this.feishu.close()
       this.roleFeishu.close()
       await this.service.shutdown()

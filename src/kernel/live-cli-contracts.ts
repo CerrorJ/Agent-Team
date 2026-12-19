@@ -1,7 +1,22 @@
 import { z } from 'zod'
 
+/** 执行中的一个工具步骤；只在内存中保留，执行结束后不再提供。 */
+export const runStepSchema = z
+  .object({
+    id: z.string().min(1).max(200),
+    label: z.string().max(80),
+    detail: z.string().max(200).optional(),
+    state: z.enum(['running', 'done', 'failed']),
+  })
+  .strict()
+
 export const runPreviewSchema = z
-  .object({ text: z.string().max(24_000), truncated: z.boolean() })
+  .object({
+    text: z.string().max(24_000),
+    truncated: z.boolean(),
+    steps: z.array(runStepSchema).max(80),
+    omittedSteps: z.number().int().nonnegative(),
+  })
   .strict()
   .nullable()
 
@@ -22,4 +37,5 @@ export const cliUsageSchema = z
   .nullable()
 
 export type RunPreview = NonNullable<z.infer<typeof runPreviewSchema>>
+export type RunStep = z.infer<typeof runStepSchema>
 export type CliUsage = NonNullable<z.infer<typeof cliUsageSchema>>
