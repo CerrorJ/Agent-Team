@@ -46,6 +46,11 @@ export class RoleFeishuSession {
   connectionState() {
     return this.transport?.state() ?? this.phase
   }
+  connectionError() {
+    return this.connectionState() === 'failed'
+      ? (this.errorCode ?? 'FEISHU_NETWORK_FAILED')
+      : null
+  }
   topicApi() {
     if (!this.transport?.topics) throw new Error('FEISHU_NOT_CONFIGURED')
     return this.transport.topics
@@ -192,8 +197,19 @@ export class RoleFeishuSession {
     this.errorCode = failure
   }
 
+  // 空闲项目不重复扫描全部任务、执行和请求。SQLite 单写连接的任何变更都会唤醒投递。
+  private lastScan = -1
+  private retryAt = 0
   private async flushProjects() {
     const { store } = this.options
+
+    const changes = Number(
+      store.database.prepare('SELECT total_changes() AS count').get()?.count,
+    )
+
+    if (this.lastScan === changes && Date.now() < this.retryAt) return
+    this.lastScan = changes
+    this.retryAt = Date.now() + 30000
     const channel = new ProjectFeishuStore(store)
     for (const route of channel.routes()) {
       if (this.closed || !this.transport) return

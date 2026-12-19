@@ -161,6 +161,8 @@ export const flushProjectCard = async (context: Context) => {
     await context.transport.topics?.verify(route.chatId)
     channel.check(route.projectId, route.version)
     channel.bot(route)
+    if (context.transport.state() !== 'connected')
+      throw new Error('FEISHU_NETWORK_FAILED')
     await deliver(context, item)
     store.database
       .prepare(

@@ -330,3 +330,38 @@ test('关联期间不允许抢占已用群，未关联时不启动凭据连接�
   await flush()
   assert.equal(sent.length, 0)
 })
+
+test('项目恢复独立于角色私聊，未授权飞书的执行者也能更新原话题', async (t) => {
+  const { runtime, fixture, bind, dispatch, close, sent, updates, projectId } =
+    setup()
+
+  t.after(close)
+  await dispatch(bind)
+  runtime.close()
+  await runtime.drain()
+  const { store, run } = fixture
+  const original = store.get('tasks', run.taskId, taskSchema)
+  const task = { ...original, id: randomUUID() }
+  store.transaction(() => store.addTask(task))
+  assert.equal(sent.length, 0)
+  runtime.projects.restore()
+
+  const waitFor = async (done: () => boolean) => {
+    for (let n = 0; n < 100 && !done(); n++)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    assert.ok(done())
+  }
+
+  await waitFor(() => sent.length > 0)
+  assert.equal(sent[0]?.chatId, 'oc_team')
+  assert.equal(
+    (await dispatch({ action: 'status', projectId })).topics[0]?.messageId,
+    'om_1',
+  )
+  store.transaction(() =>
+    store.updateTask({ ...task, version: 2, status: 'done' }),
+  )
+  await waitFor(() => updates.length > 0)
+  assert.deepEqual(updates, ['om_1'])
+  assert.equal(sent.length, 1)
+})

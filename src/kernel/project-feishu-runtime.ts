@@ -105,13 +105,14 @@ export class ProjectFeishuRuntime {
     const { chatId, name, roleId } = route
     try {
       const bot = this.channel.bot(route)
-      const state = this.lookup(bot.appId)?.connectionState() ?? 'disconnected'
+      const session = this.lookup(bot.appId)
+      const state = session?.connectionState() ?? 'disconnected'
       return {
         chatId,
         name,
         roleId,
         state,
-        error: state === 'failed' ? 'FEISHU_NETWORK_FAILED' : null,
+        error: session?.connectionError() ?? null,
       }
     } catch {
       return {
