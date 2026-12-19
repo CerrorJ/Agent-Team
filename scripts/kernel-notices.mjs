@@ -15,8 +15,10 @@ export const writeKernelNotices = async (metafile, output) => {
       .join('/')
     roots.add(input.slice(0, input.length - tail.length) + name)
   }
+  const { license } = JSON.parse(await readFile('package.json', 'utf8'))
+  const projectLicense = await readFile('LICENSE', 'utf8')
   const notices = [
-    'Agent-Team: ISC (package.json), source https://github.com/CerrorJ/Agent-Team',
+    `Agent-Team: ${license} (package.json), source https://github.com/CerrorJ/Agent-Team\n${projectLicense.trimEnd()}`,
     'Node.js runtime/SQLite supplied by host Node/Electron; not vendored.',
   ]
   for (const root of [...roots].sort()) {
