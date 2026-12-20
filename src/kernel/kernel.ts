@@ -107,6 +107,7 @@ export class EmbeddedKernel {
         sourceCommit: options.sourceCommit,
       })
       this.emit('kernel.started')
+      this.roleFeishu.projects.restore()
     } catch (error) {
       this.journal.close()
       throw error
@@ -206,6 +207,8 @@ export class EmbeddedKernel {
 
   private channelRequest(request: KernelRequest): unknown {
     switch (request.method) {
+      case 'feishu.project':
+        return this.roleFeishu.projects.dispatch(request.input)
       case 'feishu.connect':
         return this.feishu.connect().then(() => this.feishu.status())
       case 'feishu.disconnect':
@@ -296,6 +299,7 @@ const createHandshake = (sourceCommit: string): KernelHandshake => {
       'human-workflow',
       'feishu-channel',
       'role-feishu-routing',
+      'project-feishu-topics',
       'skills',
       'workspace-backup',
       'environment-diagnostics',

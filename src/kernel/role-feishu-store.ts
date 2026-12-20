@@ -21,7 +21,8 @@ export class RoleFeishuStore {
         e.aggregate_id=r.task_id OR e.aggregate_id IN
           (SELECT id FROM human_requests WHERE run_id=r.id)
       LEFT JOIN role_feishu_messages m ON m.run_id=r.id AND m.binding_id=?
-      WHERE json_extract(r.data,'$.roleSnapshot.feishuBinding.id')=?
+      WHERE NOT EXISTS (SELECT 1 FROM project_feishu p WHERE p.project_id=r.project_id)
+        AND json_extract(r.data,'$.roleSnapshot.feishuBinding.id')=?
         AND json_extract(r.data,'$.purpose') IS NOT 'role_trial'
         AND e.type NOT IN ('run.activity', 'task.run_input_changed')
         AND (?=0 OR m.message_id IS NOT NULL OR m.create_started_at IS NULL OR m.create_started_at>=?)

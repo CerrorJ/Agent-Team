@@ -237,7 +237,7 @@ test('卡片仅展示共享状态，未提供自动答案或任意命令入口',
     )
 
     assert.equal(longCard.includes('"tag":"form"'), false)
-    assert.match(longCard, /在纬舟桌面完整查看/)
+    assert.match(longCard, /在拾线桌面完整查看/)
   } finally {
     fixture.database.close()
   }

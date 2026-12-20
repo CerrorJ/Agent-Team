@@ -1,3 +1,4 @@
+import { dropProjectFeishuSchema } from '../src/kernel/project-feishu-schema.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -39,7 +40,10 @@ const legacyTeams = (directory: string) => {
     .prepare('SELECT data FROM team_versions ORDER BY rowid')
     .all()
 
-  database.exec('DROP TABLE role_feishu_messages; PRAGMA user_version=10')
+  database.exec(
+    dropProjectFeishuSchema +
+      'DROP TABLE role_feishu_messages; PRAGMA user_version=10',
+  )
   database.prepare('VACUUM INTO ?').run(join(directory, 'kernel.sqlite'))
   database.close()
   return { team, second, original }

@@ -1,3 +1,4 @@
+import { ProjectFeishuStore } from './project-feishu-store.js'
 import {
   workspaceSnapshotSchema,
   type WorkspaceSnapshot,
@@ -103,6 +104,7 @@ export class WorkspaceStore {
         JSON.stringify(task),
       )
     this.event('task.created', task)
+    new ProjectFeishuStore(this).onCreated(task)
   }
 
   updateTask(

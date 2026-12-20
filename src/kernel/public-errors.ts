@@ -28,6 +28,10 @@ const messages: Record<string, string> = {
   SKILL_PREVIEW_REQUIRED: '请先查看本版本技能及许可证，再确认安装',
   SKILL_NOT_AVAILABLE: '角色引用的技能版本已卸载或不可用，请创建新角色版本',
   SKILL_REFERENCE_INVALID: '技能引用重复或格式不正确',
+  FEISHU_GROUP_INVALID: '请确认机器人已加入本租户的话题群，并有群信息读取权限',
+  FEISHU_GROUP_IN_USE: '此群已关联其他项目，请先解除原关联',
+  FEISHU_GROUP_UNCERTAIN:
+    '建群结果待核对，请在飞书确认后用群 ID 关联，避免重复创建',
   FEISHU_NOT_CONFIGURED: '请先填写并启用专用开发飞书应用绑定',
   FEISHU_APP_IN_USE: '该飞书应用已属于其他角色或工作空间连接，请使用独立应用',
   FEISHU_IDENTITY_MISMATCH: '飞书应用、租户、所有者、会话或绑定版本不匹配',
