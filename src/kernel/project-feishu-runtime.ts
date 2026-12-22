@@ -6,6 +6,7 @@ import {
 } from './project-feishu-store.js'
 import type { RoleFeishuSession } from './role-feishu-session.js'
 import type { FeishuBinding } from './feishu-contracts.js'
+import { FeishuRestoreStore } from './feishu-restore-store.js'
 import {
   projectFeishuStatusSchema,
   type ProjectFeishuInput,
@@ -26,8 +27,10 @@ export class ProjectFeishuRuntime {
     private readonly lookup: (appId: string) => RoleFeishuSession | undefined,
   ) {}
 
+  /** 恢复自备份且未经确认的关联保持断开；确认后再次调用即可连接。 */
   restore() {
     for (const route of this.channel.routes()) {
+      if (this.unconfirmed(route.projectId)) continue
       void this.open(route, false).catch(() => undefined)
     }
   }
@@ -86,6 +89,8 @@ export class ProjectFeishuRuntime {
     const route = this.channel.route(input.projectId)
     if (!route) throw new Error('FEISHU_NOT_CONFIGURED')
     if (input.action === 'unbind') return this.channel.unbind(route)
+    if (this.unconfirmed(input.projectId))
+      throw new Error('FEISHU_RESTORE_UNCONFIRMED')
     if (input.action === 'sync') return this.channel.sync(route, input.taskIds)
     const session = await this.open(route, true)
     await session.topicApi().verify(route.chatId)
@@ -101,8 +106,23 @@ export class ProjectFeishuRuntime {
     return this.session(route.roleId, this.channel.bot(route), restart)
   }
 
+  private unconfirmed(projectId: string): boolean {
+    return new FeishuRestoreStore(this.channel.store).isPending({
+      kind: 'project',
+      projectId,
+    })
+  }
+
   private group(route: ProjectRoute) {
     const { chatId, name, roleId } = route
+    if (this.unconfirmed(route.projectId))
+      return {
+        chatId,
+        name,
+        roleId,
+        state: 'disconnected',
+        error: 'FEISHU_RESTORE_UNCONFIRMED',
+      }
     try {
       const bot = this.channel.bot(route)
       const session = this.lookup(bot.appId)

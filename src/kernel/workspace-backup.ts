@@ -24,6 +24,7 @@ import {
   checkBackupFiles,
   copyBackupFiles,
   isPathInside,
+  physicalPath,
   backupManifestDigest,
 } from './backup-files.js'
 import {
@@ -33,6 +34,8 @@ import {
   verifyBackupSkills,
 } from './backup-validation.js'
 import { skillStoragePath } from './skill-staging.js'
+import { markRestoredFeishu, writeRestoreReceipt } from './restore-candidate.js'
+import type { WorkspaceRestoreResult } from './restore-contracts.js'
 
 /** 本函数同步执行，无await；单内核事件循环在一致快照和文件复制期间不能启动新命令/调度。 */
 export const createWorkspaceBackup = (input: {
@@ -104,17 +107,13 @@ interface RestoreBackupInput {
   backupDirectory: string
   targetDirectory: string
   expectedManifestDigest?: string
+  restoreId?: string
 }
 
 /** 恢复只写新目录，旧目录和项目不动；宿主确认旧内核退出后再原子切换位置指针。 */
 export const restoreWorkspaceBackup = (
   input: RestoreBackupInput,
-): {
-  id: string
-  projects: number
-  tasks: number
-  credentialsIncluded: false
-} => {
+): WorkspaceRestoreResult => {
   const current = input.store.snapshot()
   assertBackupQuiescent(current)
   const { manifest, snapshot } = inspectBackup(input.backupDirectory)
@@ -152,13 +151,43 @@ export const restoreWorkspaceBackup = (
     flush: true,
   })
   inspectBackup(staged)
+
+  const restoreId = sealCandidate({
+    staged,
+    target,
+    restoreId: input.restoreId ?? randomUUID(),
+    backupId: manifest.id,
+    dataDirectory: input.dataDirectory,
+  })
+
   renameSync(staged, target)
   return {
     id: manifest.id,
+    restoreId,
     projects: snapshot.projects.length,
     tasks: snapshot.tasks.length,
     credentialsIncluded: false,
   }
+}
+
+/** 标记与回执必须先于改名写入：目录一旦可见就已带齐飞书门禁和归属证据。 */
+const sealCandidate = (input: {
+  staged: string
+  target: string
+  restoreId: string
+  backupId: string
+  dataDirectory: string
+}): string => {
+  const { staged, target, restoreId, backupId } = input
+  markRestoredFeishu(staged, { restoreId, backupId })
+  writeRestoreReceipt(staged, {
+    restoreId,
+    backupId,
+    sourceDataDirectory: physicalPath(input.dataDirectory),
+    targetDirectory: target,
+    preparedAt: new Date().toISOString(),
+  })
+  return restoreId
 }
 
 const copyWorkspaceSkills = (input: {

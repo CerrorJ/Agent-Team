@@ -1,9 +1,17 @@
-import { dropProjectFeishuSchema } from './project-feishu-schema.js'
 import { DatabaseSync } from 'node:sqlite'
 import { journalEventsSchema } from './journal-schema.js'
-import { initializeWorkspaceSchema } from './workspace-schema.js'
+import {
+  initializeWorkspaceSchema,
+  workspaceSchemaVersions,
+} from './workspace-schema.js'
 
+/** 7 是首个支持工作台备份的数据版本，更早版本从未产出过备份归档。 */
+const OLDEST_BACKUP_SCHEMA = 7
 const expectedSchemas = new Map<number, string>()
+
+/** 由迁移表推导，升版时不需要另行维护白名单；未登记的未来版本自然被拒绝。 */
+export const isSupportedBackupSchema = (version: number): boolean =>
+  version >= OLDEST_BACKUP_SCHEMA && workspaceSchemaVersions.includes(version)
 
 /** SQLite备份是可执行schema的载体。数据摘要合法仍不能授权触发器、视图或改写的约束。 */
 export const verifyBackupSchema = (database: DatabaseSync): void => {
@@ -11,14 +19,13 @@ export const verifyBackupSchema = (database: DatabaseSync): void => {
     database.prepare('PRAGMA user_version').get()?.user_version,
   )
 
+  if (!isSupportedBackupSchema(version)) throw new Error('BACKUP_INVALID')
   if (!expectedSchemas.has(version)) {
     const reference = new DatabaseSync(':memory:', { allowExtension: false })
     try {
+      // 只在新建的内存参考中重放到该版本为止的迁移，绝不迁移源备份。
       reference.exec(journalEventsSchema)
-      initializeWorkspaceSchema(reference)
-      // 7—11的物理schema相同；只在新建内存参考中去掉v12投影，绝不迁移源备份。
-      if (version < 14) reference.exec(dropProjectFeishuSchema)
-      if (version < 12) reference.exec('DROP TABLE role_feishu_messages')
+      initializeWorkspaceSchema(reference, version)
       expectedSchemas.set(version, schemaFingerprint(reference))
     } finally {
       reference.close()

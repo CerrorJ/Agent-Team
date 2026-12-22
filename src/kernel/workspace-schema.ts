@@ -59,50 +59,62 @@ const workspaceSchemaV2 = `
     COMMIT;
 `
 
-export const initializeWorkspaceSchema = (database: DatabaseSync): void => {
+interface SchemaMigration {
+  version: number
+  apply: (database: DatabaseSync) => void
+}
+
+/** JSON 契约门禁只升版本，不重写已有业务对象；旧内核遇到新字段必须拒绝打开。 */
+const contractGate = (version: number): SchemaMigration => ({
+  version,
+  apply: (database) =>
+    database.exec(
+      `BEGIN IMMEDIATE; PRAGMA user_version=${String(version)}; COMMIT;`,
+    ),
+})
+
+/**
+ * 物理结构与受支持版本的唯一来源：建库、升级和备份参考结构都由它推导。
+ * 已发布的迁移保持原语句，升版只在末尾追加，备份白名单随之更新。
+ */
+const migrations: readonly SchemaMigration[] = [
+  { version: 2, apply: (database) => database.exec(workspaceSchemaV2) },
+  { version: 3, apply: initializeProductSchema },
+  // v4 固定团队依赖输入与贡献补丁的 JSON 契约，旧内核必须拒绝打开。
+  contractGate(4),
+  { version: 5, apply: initializeHumanSchema },
+  { version: 6, apply: initializeFeishuSchema },
+  { version: 7, apply: initializeSkillSchema },
+  // v8 扩展角色 JSON 快照；旧内核严格解析不认识的新字段，因此必须拒绝回退读取。
+  contractGate(8),
+  // v9 允许新需求版本包含元数据；不补写历史需求、Run 或事件。
+  contractGate(9),
+  // v10 扩展项目及 Run JSON；历史行不补写配置或上下文。
+  contractGate(10),
+  // v11 扩展团队 JSON；保留既有团队及计划快照原文。
+  contractGate(11),
+  { version: 12, apply: initializeRoleFeishuSchema },
+  // v13 扩展任务及 Run 的 JSON 输入快照，旧内核不得读取写入新字段的工作区。
+  contractGate(13),
+  { version: 14, apply: initializeProjectFeishuSchema },
+]
+
+export const workspaceSchemaVersions: readonly number[] = migrations.map(
+  (migration) => migration.version,
+)
+
+/** target 仅供备份校验在内存中重建历史结构；业务库始终升级到最新。 */
+export const initializeWorkspaceSchema = (
+  database: DatabaseSync,
+  target = Number.POSITIVE_INFINITY,
+): void => {
   database.exec('PRAGMA foreign_keys=ON')
 
   const version = Number(
     database.prepare('PRAGMA user_version').get()?.user_version,
   )
 
-  if (version < 2) database.exec(workspaceSchemaV2)
-  if (version < 3) initializeProductSchema(database)
-  // v4 固定团队依赖输入与贡献补丁的 JSON 契约，旧内核必须拒绝打开。
-  if (version < 4) database.exec('PRAGMA user_version=4')
-  if (version < 5) initializeHumanSchema(database)
-  if (version < 6) initializeFeishuSchema(database)
-  if (version < 7) initializeSkillSchema(database)
-  initializeSnapshotContracts(database, version)
-  initializeChannelContracts(database, version)
-}
-
-const initializeChannelContracts = (
-  database: DatabaseSync,
-  version: number,
-) => {
-  if (version < 12) initializeRoleFeishuSchema(database)
-  // v13 扩展任务及 Run 的 JSON 输入快照，旧内核不得读取写入新字段的工作区。
-  if (version < 13)
-    database.exec('BEGIN IMMEDIATE; PRAGMA user_version=13; COMMIT;')
-  if (version < 14) initializeProjectFeishuSchema(database)
-}
-
-/** JSON 契约门禁只升版本，不重写已有业务对象；已发布迁移保持原语句。 */
-const initializeSnapshotContracts = (
-  database: DatabaseSync,
-  version: number,
-): void => {
-  // v8扩展角色JSON快照；旧内核严格解析不认识的新字段，因此必须拒绝回退读取。
-  if (version < 8)
-    database.exec('BEGIN IMMEDIATE; PRAGMA user_version=8; COMMIT;')
-  // v9允许新需求版本包含元数据；仅提升读取门禁，不补写历史需求、Run或事件。
-  if (version < 9)
-    database.exec('BEGIN IMMEDIATE; PRAGMA user_version=9; COMMIT;')
-  // v10 扩展项目及 Run JSON；仅提升读取门禁，历史行不补写配置或上下文。
-  if (version < 10)
-    database.exec('BEGIN IMMEDIATE; PRAGMA user_version=10; COMMIT;')
-  // v11 扩展团队 JSON，旧内核应拒读新字段；保留既有团队及计划快照原文。
-  if (version < 11)
-    database.exec('BEGIN IMMEDIATE; PRAGMA user_version=11; COMMIT;')
+  for (const migration of migrations)
+    if (version < migration.version && migration.version <= target)
+      migration.apply(database)
 }

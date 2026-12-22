@@ -5,16 +5,20 @@ import {
   backupManifestSchema,
   type BackupManifest,
 } from './backup-contracts.js'
-import { DATA_SCHEMA_VERSION } from './protocol.js'
 import { WorkspaceStore } from './workspace-store.js'
 import type { WorkspaceSnapshot } from './workspace-contracts.js'
 import {
   isPathInside,
+  physicalPath,
   checkBackupFiles,
   assertPortableDatabase,
 } from './backup-files.js'
 import { verifySkillDirectory } from './skill-files.js'
-import { verifyBackupSchema } from './backup-schema.js'
+import { isSupportedBackupSchema, verifyBackupSchema } from './backup-schema.js'
+import {
+  feishuAssociations,
+  type FeishuAssociation,
+} from './feishu-restore-impact.js'
 
 export const assertBackupQuiescent = (snapshot: WorkspaceSnapshot): void => {
   const terminal = new Set([
@@ -54,14 +58,7 @@ export const validateBackupTarget = (input: {
     ...input.snapshot.projects.map((project) => project.repositoryPath),
   ]
 
-  if (
-    protectedPaths.some((path) =>
-      isPathInside(
-        existsSync(path) ? realpathSync.native(path) : resolve(path),
-        target,
-      ),
-    )
-  )
+  if (protectedPaths.some((path) => isPathInside(physicalPath(path), target)))
     throw new Error('BACKUP_TARGET_INVALID')
   return target
 }
@@ -77,9 +74,7 @@ export const readBackupManifest = (directory: string): BackupManifest => {
 
   if (
     !parsed.success ||
-    ![7, 8, 9, 10, 11, 12, DATA_SCHEMA_VERSION].includes(
-      parsed.data.dataSchemaVersion,
-    )
+    !isSupportedBackupSchema(parsed.data.dataSchemaVersion)
   )
     throw new Error('BACKUP_VERSION_INCOMPATIBLE')
   return parsed.data
@@ -90,6 +85,7 @@ export const inspectBackup = (
 ): {
   manifest: BackupManifest
   snapshot: WorkspaceSnapshot
+  feishu: FeishuAssociation[]
 } => {
   const manifest = readBackupManifest(directory)
   checkBackupFiles(directory, manifest)
@@ -113,13 +109,12 @@ export const inspectBackup = (
     )
       throw new Error('BACKUP_INVALID')
 
-    const snapshot = new WorkspaceStore(database, {
-      initialize: false,
-    }).snapshot()
+    const store = new WorkspaceStore(database, { initialize: false })
+    const snapshot = store.snapshot()
 
     assertBackupQuiescent(snapshot)
     verifyBackupSkills(directory, snapshot)
-    return { manifest, snapshot }
+    return { manifest, snapshot, feishu: feishuAssociations(store) }
   } finally {
     database.close()
   }

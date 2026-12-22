@@ -36,8 +36,9 @@ export interface CommandOutcome {
 /** 桌面与其他渠道共用的应用入口；操作者身份由宿主绑定，不接收页面自报身份。 */
 export class WorkspaceService {
   private readonly ledger: CommandLedger
-  private readonly scheduler: LocalScheduler
-  private readonly skills: SkillRuntime
+  private scheduler: LocalScheduler | undefined
+  private skills: SkillRuntime | undefined
+  private active = false
   private closing = false
   private restorePrepared = false
 
@@ -48,26 +49,41 @@ export class WorkspaceService {
       execute?: CliExecutionPort
       credentials?: CredentialResolver
       skillFetch?: SkillFetch
+      silent?: boolean
     },
   ) {
     this.ledger = new CommandLedger(options.store)
-    this.scheduler = new LocalScheduler(options)
+    if (!options.silent) this.activate()
+  }
+
+  get silent(): boolean {
+    return !this.active
+  }
+
+  /**
+   * 调度器和技能安装一经构造就会恢复排队、定时派发或下载，静默期间因此不创建实例。
+   * 重复激活无副作用；中途失败仍算未激活，可再次调用。
+   */
+  activate(): void {
+    if (this.active) return
+    const { options } = this
+    this.scheduler ??= new LocalScheduler(options)
     this.scheduler.recover()
-    this.skills = new SkillRuntime({
+    this.skills ??= new SkillRuntime({
       ...options,
       ...(options.skillFetch ? { fetcher: options.skillFetch } : {}),
     })
+    this.active = true
   }
 
   command(
     input: { key: string; command: BusinessCommand },
     actor: HumanActor = { channel: 'desktop', identity: 'local-owner' },
   ): CommandOutcome {
-    if (this.closing) throw new Error('KERNEL_STOPPED: 内核正在退出')
-    if (this.restorePrepared) throw new Error('BACKUP_RESTART_REQUIRED')
+    this.assertWritable()
     const previous = this.ledger.find<CommandOutcome>(input)
     if (previous) return previous
-    if (startsExecution(input.command)) this.scheduler.assertAccepting()
+    if (startsExecution(input.command)) this.scheduler?.assertAccepting()
     expireHumanRequests(this.options.store)
 
     const operation =
@@ -93,23 +109,35 @@ export class WorkspaceService {
           : ('completed' as const),
     }))
 
-    this.scheduler.kick()
-    this.skills.kick()
+    this.scheduler?.kick()
+    this.skills?.kick()
     return result
   }
 
+  /** 静默、退出或已准备恢复时，业务命令与渠道确认一律拒绝写入。 */
+  assertWritable(): void {
+    if (this.closing) throw new Error('KERNEL_STOPPED: 内核正在退出')
+    if (this.silent) throw new Error('KERNEL_SILENT')
+    if (this.restorePrepared) throw new Error('BACKUP_RESTART_REQUIRED')
+  }
+
   health(): KernelHealth {
-    return this.scheduler.health()
+    return this.scheduler?.health() ?? { state: 'running' }
   }
 
   async shutdown(): Promise<void> {
     this.closing = true
-    await this.skills.shutdown()
-    await this.scheduler.shutdown()
+    await this.skills?.shutdown()
+    await this.scheduler?.shutdown()
   }
 
   freezeForRestore(): void {
     this.restorePrepared = true
+  }
+
+  /** 宿主放弃切换后恢复原工作台写入；候选目录与当前数据互不影响。 */
+  releaseRestore(): void {
+    this.restorePrepared = false
   }
 
   private prepare(
