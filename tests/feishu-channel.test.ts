@@ -9,6 +9,7 @@ import { enableTestRole } from './helpers/team-fixture.js'
 import { workspaceFixture } from './helpers/run-fixture.js'
 import { FeishuStore } from '../src/kernel/feishu-store.js'
 import { flushFeishuNotification } from '../src/kernel/feishu-notifications.js'
+import { FeishuDeliveryLedger } from '../src/kernel/feishu-delivery.js'
 import type { FeishuTransport } from '../src/kernel/feishu-transport.js'
 import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import { taskSchema } from '../src/kernel/business-contracts.js'
@@ -175,7 +176,9 @@ test('持久通知：网络结果未知后固定正文/uuid重发，随后补齐
   }
 
   try {
-    const options = { store: fixture.store, binding, transport }
+    let now = 0
+    const ledger = new FeishuDeliveryLedger(() => now)
+    const options = { store: fixture.store, binding, transport, ledger }
     await assert.rejects(flushFeishuNotification(options), /NETWORK_UNKNOWN/)
     const task = fixture.store.get('tasks', fixture.run.taskId, taskSchema)
     fixture.store.transaction(() =>
@@ -185,6 +188,7 @@ test('持久通知：网络结果未知后固定正文/uuid重发，随后补齐
         title: '网络期间新标题',
       }),
     )
+    now += 60_000
     await flushFeishuNotification(options)
     assert.deepEqual(sends[0], sends[1])
     await flushFeishuNotification(options)

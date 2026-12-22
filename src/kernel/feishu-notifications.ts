@@ -4,16 +4,43 @@ import { FeishuStore } from './feishu-store.js'
 import type { FeishuBinding } from './feishu-contracts.js'
 import type { FeishuTransport } from './feishu-transport.js'
 import { taskStatusCard } from './feishu-card.js'
+import { deliverNext, type FeishuDeliveryLedger } from './feishu-delivery.js'
 
 /** 每次只投递一项；业务提交早于网络，失败重启后从持久投影游标对账。 */
 export const flushFeishuNotification = async (options: {
   store: WorkspaceStore
   binding: FeishuBinding
   transport: FeishuTransport
-}): Promise<void> => {
+  ledger: FeishuDeliveryLedger
+}): Promise<void> =>
+  deliverNext({
+    ledger: options.ledger,
+    transport: options.transport,
+    ...workspaceDeliveries(options.store, options.binding),
+    deliver: (pending) => deliver(options, pending),
+  })
+
+/** 绑定每次保存都会换版本，旧版本的失败不能影响新配置。 */
+export const workspaceDeliveries = (
+  store: WorkspaceStore,
+  binding: FeishuBinding,
+) => ({
+  scope: `${binding.id}:${binding.version}`,
+  pending: (deliverableOnly: boolean) =>
+    new FeishuStore(store)
+      .pending(binding, deliverableOnly)
+      .map((item) => ({ ...item, key: item.taskId })),
+})
+
+const deliver = async (
+  options: {
+    store: WorkspaceStore
+    binding: FeishuBinding
+    transport: FeishuTransport
+  },
+  pending: ReturnType<FeishuStore['pending']>[number],
+): Promise<void> => {
   const channel = new FeishuStore(options.store)
-  const pending = nextNotification(channel, options.binding)
-  if (!pending) return
 
   const current = notificationContent(
     options.store,
@@ -60,13 +87,6 @@ export const flushFeishuNotification = async (options: {
     sequence: content === current ? pending.sequence : 0,
     messageId,
   })
-}
-
-const nextNotification = (channel: FeishuStore, binding: FeishuBinding) => {
-  const pending = channel.pending(binding, true)[0]
-  if (!pending && channel.pending(binding).length)
-    throw new Error('FEISHU_DELIVERY_UNCERTAIN')
-  return pending
 }
 
 const notificationContent = (

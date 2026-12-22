@@ -11,7 +11,16 @@ import {
   type FeishuTransport,
 } from './feishu-transport.js'
 import { RoleFeishuStore } from './role-feishu-store.js'
-import { flushRoleFeishuNotification } from './role-feishu-notifications.js'
+import {
+  flushRoleFeishuNotification,
+  roleDeliveries,
+} from './role-feishu-notifications.js'
+import {
+  deliveryCounts,
+  deliveryErrorCode,
+  FeishuDeliveryLedger,
+} from './feishu-delivery.js'
+import { feishuCredentialError } from './credential-contracts.js'
 import { roleActionBinding } from './feishu-action-route.js'
 import { applyFeishuAction } from './feishu-actions.js'
 import { publicError } from './public-errors.js'
@@ -33,6 +42,8 @@ export class RoleFeishuSession {
   private errorCode: string | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private inFlight: Promise<void> | undefined
+  // 重新连接会创建新会话，失败记录随之清空，等同于用户明确重试。
+  private readonly ledger = new FeishuDeliveryLedger()
 
   constructor(private readonly options: RoleFeishuSessionOptions) {}
 
@@ -79,12 +90,13 @@ export class RoleFeishuSession {
             appId: this.options.binding.appId,
           }),
         )
-    } catch {
+    } catch (error) {
+      const failure = feishuCredentialError(error)
       if (!this.closed) {
         this.phase = 'failed'
-        this.errorCode = 'FEISHU_NOT_CONFIGURED'
+        this.errorCode = failure.message
       }
-      throw new Error('FEISHU_NOT_CONFIGURED')
+      throw failure
     }
     if (this.closed) return
     this.transport = (this.options.factory ?? createFeishuTransport)({
@@ -98,15 +110,26 @@ export class RoleFeishuSession {
   }
 
   status() {
-    const channel = new RoleFeishuStore(this.options.store)
+    const total = { pending: 0, retrying: 0, failed: 0, uncertain: 0 }
+    for (const binding of this.bindings()) {
+      const counts = deliveryCounts({
+        ledger: this.ledger,
+        ...roleDeliveries(this.options.store, binding),
+      })
+
+      total.pending += counts.pending
+      total.retrying += counts.retrying
+      total.failed += counts.failed
+      total.uncertain += counts.uncertain
+    }
     return {
       appId: this.options.binding.appId,
       state: this.transport?.state() ?? this.phase,
       errorCode: this.errorCode,
-      pendingNotifications: this.bindings().reduce(
-        (total, binding) => total + channel.pending(binding).length,
-        0,
-      ),
+      pendingNotifications: total.pending,
+      retryingNotifications: total.retrying,
+      failedNotifications: total.failed,
+      uncertainNotifications: total.uncertain,
     }
   }
 
@@ -176,7 +199,7 @@ export class RoleFeishuSession {
   }
 
   private async flush(): Promise<void> {
-    let failure: string | null = null
+    let failure: unknown
     for (const binding of this.bindings()) {
       if (this.closed || !this.transport) return
       try {
@@ -184,17 +207,14 @@ export class RoleFeishuSession {
           store: this.options.store,
           binding,
           transport: this.transport,
+          ledger: this.ledger,
         })
       } catch (error) {
-        failure =
-          error instanceof Error &&
-          error.message === 'FEISHU_DELIVERY_UNCERTAIN'
-            ? error.message
-            : 'FEISHU_NETWORK_FAILED'
+        failure = error
       }
     }
     await this.flushProjects()
-    this.errorCode = failure
+    if (!this.closed) this.errorCode = deliveryErrorCode(this.ledger, failure)
   }
 
   // 空闲项目不重复扫描全部任务、执行和请求。SQLite 单写连接的任何变更都会唤醒投递。

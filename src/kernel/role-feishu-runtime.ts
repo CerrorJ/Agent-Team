@@ -8,6 +8,7 @@ import type { FeishuTransportFactory } from './feishu-transport.js'
 import { roleVersionSchema, runSchema } from './business-contracts.js'
 import { RoleFeishuSession } from './role-feishu-session.js'
 import { RoleFeishuStore } from './role-feishu-store.js'
+import { feishuCredentialError } from './credential-contracts.js'
 
 /** 与旧工作空间连接并存；每个应用的历史归属唯一，连接不自动启用执行角色。 */
 export class RoleFeishuRuntime {
@@ -91,8 +92,16 @@ export class RoleFeishuRuntime {
       ),
     )
 
-    if (results.some((result) => result.status === 'rejected'))
-      throw new Error('FEISHU_NOT_CONFIGURED')
+    const failures = results
+      .filter((result) => result.status === 'rejected')
+      .map((result) => feishuCredentialError(result.reason))
+
+    // 需要用户核对的配置问题优先于可稍后重试的过载。
+    const failure =
+      failures.find((error) => error.message === 'FEISHU_NOT_CONFIGURED') ??
+      failures[0]
+
+    if (failure) throw failure
   }
 
   status(roleId: string) {

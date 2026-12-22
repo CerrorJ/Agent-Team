@@ -5,6 +5,7 @@ import { workspaceFixture } from './helpers/run-fixture.js'
 import { FeishuStore } from '../src/kernel/feishu-store.js'
 import { RoleFeishuStore } from '../src/kernel/role-feishu-store.js'
 import { flushRoleFeishuNotification } from '../src/kernel/role-feishu-notifications.js'
+import { FeishuDeliveryLedger } from '../src/kernel/feishu-delivery.js'
 import { type FeishuBinding } from '../src/kernel/feishu-contracts.js'
 import { type FeishuTransport } from '../src/kernel/feishu-transport.js'
 import { taskSchema } from '../src/kernel/business-contracts.js'
@@ -110,11 +111,13 @@ test('角色通知固定Run绑定，角色后续变更及其他应用不会重�
       store: fixture.store,
       binding: a,
       transport,
+      ledger: new FeishuDeliveryLedger(),
     })
     await flushRoleFeishuNotification({
       store: fixture.store,
       binding: b,
       transport,
+      ledger: new FeishuDeliveryLedger(),
     })
     assert.deepEqual(
       sent.map((item) => item.chatId),
@@ -152,7 +155,9 @@ test('角色通知网络未知固定正文/uuid重发，随后补状态；过期
   try {
     const runA = addRun(fixture, a)
     addRun(fixture, b)
-    const options = { store: fixture.store, binding: a, transport }
+    let now = 0
+    const ledger = new FeishuDeliveryLedger(() => now)
+    const options = { store: fixture.store, binding: a, transport, ledger }
     await assert.rejects(
       flushRoleFeishuNotification(options),
       /SYNTHETIC_NETWORK_UNKNOWN/,
@@ -165,6 +170,7 @@ test('角色通知网络未知固定正文/uuid重发，随后补状态；过期
         title: '网络期间新状态',
       }),
     )
+    now += 60_000
     await flushRoleFeishuNotification(options)
     assert.deepEqual(sent[0], sent[1])
     await flushRoleFeishuNotification(options)

@@ -4,6 +4,11 @@ import {
 } from './project-feishu-transport.js'
 import * as Lark from '@larksuiteoapi/node-sdk'
 import { createFeishuHttp } from './feishu-http.js'
+import {
+  failureKindOfCode,
+  FeishuTransportError,
+  toTransportError,
+} from './feishu-delivery-errors.js'
 import { z } from 'zod'
 import type { FeishuBinding } from './feishu-contracts.js'
 
@@ -58,8 +63,17 @@ export const createFeishuTransport: FeishuTransportFactory = (options) => {
       const state = ws.getConnectionStatus().state
       return state === 'idle' ? 'disconnected' : state
     },
-    send: async (input) => {
-      const result = await client.im.v1.message.create({
+    ...messageTransport(client),
+  }
+}
+
+/** 单聊卡片的发送与更新；失败只以分类形式离开传输层。 */
+export const messageTransport = (
+  client: Lark.Client,
+): Pick<FeishuTransport, 'send' | 'update'> => ({
+  send: async (input) => {
+    const result = await client.im.v1.message
+      .create({
         params: { receive_id_type: 'chat_id' },
         data: {
           receive_id: input.chatId,
@@ -68,18 +82,30 @@ export const createFeishuTransport: FeishuTransportFactory = (options) => {
           uuid: input.uuid,
         },
       })
+      .catch(rethrow)
 
-      return messageId(result)
-    },
-    update: async (input) => {
-      const result = await client.im.v1.message.patch({
+    assertAccepted(result)
+    return messageId(result)
+  },
+  update: async (input) => {
+    const result = await client.im.v1.message
+      .patch({
         path: { message_id: input.messageId },
         data: { content: input.content },
       })
+      .catch(rethrow)
 
-      if (result.code !== 0) throw new Error('FEISHU_NETWORK_FAILED')
-    },
-  }
+    assertAccepted(result)
+  },
+})
+
+const rethrow = (error: unknown): never => {
+  throw toTransportError(error)
+}
+
+const assertAccepted = (result: { code?: number | undefined }): void => {
+  if (result.code !== 0)
+    throw new FeishuTransportError(failureKindOfCode(result.code ?? -1))
 }
 
 const messageId = (response: unknown): string => {
@@ -90,7 +116,7 @@ const messageId = (response: unknown): string => {
     })
     .safeParse(response)
 
-  if (!parsed.success) throw new Error('FEISHU_NETWORK_FAILED')
+  if (!parsed.success) throw new FeishuTransportError('transient')
   return parsed.data.data.message_id
 }
 
