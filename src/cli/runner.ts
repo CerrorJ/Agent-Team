@@ -6,6 +6,10 @@ import { armTimeout, envTimeoutMs } from './timeout.js'
 import { promptInputForPlatform } from './types.js'
 import { readBoundedLines } from './bounded-lines.js'
 import { writeCliInput } from './input-stream.js'
+import {
+  createStopToolGate,
+  HUMAN_REQUEST_INCOMPLETE,
+} from './stop-tool-gate.js'
 import type {
   CliAdapter,
   CliEvent,
@@ -55,6 +59,8 @@ export interface RunCliOptions {
   signal?: AbortSignal
   timeoutMs?: number
   stopToolNames?: string[]
+  /** 停止工具开始后等待完成回执的上限；仅对声明 completed 的适配器生效。 */
+  stopToolConfirmMs?: number
   env?: Record<string, string>
   // 调用方按需订阅
   onEvent?: (event: CliEvent) => void
@@ -200,9 +206,28 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     if (child.pid) options.onProcessStart?.(child.pid)
     let termination: Promise<boolean> | undefined
 
+    // taskkill 返回 128 表示有目标在终止时已不存在；部分子进程终止失败时也可能是 128，
+    // 所以它单独不能证明根进程已结束，必须与根进程自身的退出码一起判断。
+    let targetMissing = false
+
     const terminate = () => {
-      termination ??= stopCli(child, options)
+      termination ??= stopCli(child, {
+        ...options,
+        onProcessStop: (report) => {
+          targetMissing = report.exitCode === 128
+          options.onProcessStop?.(report)
+        },
+      })
     }
+
+    const awaitsCompletion = adapter.stopToolConfirmation === 'completed'
+
+    const stopGate = createStopToolGate({
+      toolNames: stopToolNames,
+      confirmation: awaitsCompletion ? 'completed' : 'start',
+      confirmMs: options.stopToolConfirmMs,
+      terminate,
+    })
 
     let inputFailed = false
     writeCliInput({
@@ -231,7 +256,6 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     const rejectedToolCalls = new Map<string, CliToolCall>()
 
     let finalResult: CliRunResult | undefined
-    let stoppedByToolCall: CliToolCall | undefined
     let resultError: ProviderCliError | undefined
     let performedWork = false
     let stderr = ''
@@ -245,6 +269,7 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
 
     const finish = () => {
       clearTimeout(timer)
+      stopGate.dispose()
       signal?.removeEventListener('abort', abort)
     }
 
@@ -291,16 +316,10 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
         // 成功与被拒的调用分别随结果返回（见下方 finalResult.toolCalls）
         if (event.type === 'tool_call') {
           observedToolCalls.set(event.toolUseId, event)
-          if (!stoppedByToolCall && stopToolNames.includes(event.toolName)) {
-            stoppedByToolCall = {
-              toolUseId: event.toolUseId,
-              toolName: event.toolName,
-              input: event.input,
-            }
-            terminate()
-          }
+          stopGate.started(event)
           continue
         }
+        if (event.type === 'tool_end') stopGate.ended(event)
         if (event.type === 'tool_end' && event.failed) {
           const rejected = observedToolCalls.get(event.toolUseId)
           if (rejected) {
@@ -358,7 +377,16 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     })
     child.once('close', async (code) => {
       if (settled) return
-      if (termination && !(await termination)) {
+      const stopped = termination ? await termination : true
+      const stoppedByToolCall = stopGate.confirmed()
+
+      // 完成事件与进程自行正常退出可能同时到达：被 taskkill 强制结束的根进程退出码是 1，
+      // 退出码 0 说明它自行收尾，结束证据与普通成功执行相同。其他终止失败仍不能证明进程
+      // 已结束，保持 STATE_UNCERTAIN。
+      const exitedBeforeStop =
+        awaitsCompletion && !!stoppedByToolCall && code === 0 && targetMissing
+
+      if (!stopped && !exitedBeforeStop) {
         fail(new Error('STATE_UNCERTAIN'))
         return
       }
@@ -371,6 +399,9 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
           answer: observedAnswer ?? '',
           ...(observedSessionId ? { sessionId: observedSessionId } : {}),
           toolCalls: [stoppedByToolCall],
+          ...(awaitsCompletion && rejectedToolCalls.size > 0
+            ? { rejectedToolCalls: toToolCalls(rejectedToolCalls) }
+            : {}),
         })
         return
       }
@@ -401,6 +432,13 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
           )
         }
       }
+      // 已识别的供应商错误（额度、鉴权、断线等）更能说明中断原因；其余情况明确报告
+      // 请求未完成，既不发布半成品，也不当作正常结束。
+      if (
+        stopGate.incomplete() &&
+        (!resultError || resultError.failure.type === 'unknown')
+      )
+        return fail(new Error(HUMAN_REQUEST_INCOMPLETE))
       if (resultError)
         return fail(
           new ProviderCliError(
