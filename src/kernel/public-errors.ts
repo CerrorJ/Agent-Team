@@ -68,6 +68,13 @@ const messages: Record<string, string> = {
   GIT_UNAVAILABLE: '未找到 Git，请安装并重启应用',
   GIT_BRANCH_INVALID: '默认分支无效或没有提交，请检查分支名称',
   GIT_BASELINE_CHANGED: '排队期间基准已改变，请创建新执行',
+  SCHEDULER_DEGRADED:
+    '执行调度已停止，请停止在途执行并重启应用；现有数据仍可查看',
+  RUN_NOT_UNCERTAIN: '该执行没有待确认的状态，请刷新后操作',
+  RUN_PROCESS_ALIVE: '该执行的进程仍在运行，请先结束进程再确认',
+  PROJECT_DIRECTORY_CHANGED: '项目文件夹已指向其他位置，请重新确认后再执行',
+  PROJECT_DIRECTORY_UNAVAILABLE: '项目文件夹已移动或不可访问，请恢复后重试',
+  CREDENTIAL_CHANNEL_BUSY: '安全凭据请求较多，稍后会自动重试',
   STATE_UNCERTAIN: '旧执行状态待确认，禁止自动重跑',
   RUN_ACTIVE: '当前执行尚未结束',
   TASK_ARCHIVED: '对话已删除',

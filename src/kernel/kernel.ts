@@ -183,7 +183,7 @@ export class EmbeddedKernel {
       case 'kernel.handshake':
         return this.handshake
       case 'kernel.health':
-        return { state: 'running' }
+        return this.service.health()
       case 'kernel.diagnostics':
         return inspectWorkspaceEnvironment({
           store: this.store,

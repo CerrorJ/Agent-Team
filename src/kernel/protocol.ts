@@ -24,6 +24,8 @@ export * from './diagnostic-contracts.js'
 export * from './task-run-input-contracts.js'
 export * from './task-timeline-contracts.js'
 export * from './live-cli-contracts.js'
+export * from './health-contracts.js'
+export * from './run-reconcile-contracts.js'
 
 export const PROTOCOL_VERSION = 1 as const
 export const KERNEL_VERSION = '0.21.1'

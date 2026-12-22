@@ -5,6 +5,7 @@ import { finishRoleTrial } from './role-trial-state.js'
 import { queueBlocker } from './queue-rules.js'
 import { refreshTeamProgress } from './team-progress.js'
 import type { CredentialResolver } from './credential-contracts.js'
+import type { KernelHealth } from './health-contracts.js'
 import { expireHumanRequests } from './human-expiration.js'
 
 type ActiveExecution = { controller: AbortController; finished: Promise<void> }
@@ -32,6 +33,17 @@ export class LocalScheduler {
       }
     }, 1000)
     this.expirationTimer.unref()
+  }
+
+  health(): KernelHealth {
+    return this.faulted
+      ? { state: 'degraded', code: 'SCHEDULER_DEGRADED' }
+      : { state: 'running' }
+  }
+
+  /** 受理前检查；降级时拒绝新的执行意图，不影响停止、对账与只读操作。 */
+  assertAccepting(): void {
+    if (this.faulted) throw new Error('SCHEDULER_DEGRADED')
   }
 
   recover(): void {

@@ -4,6 +4,9 @@ import {
   type CatalogCommand,
 } from './catalog-commands.js'
 import { prepareRunCommand, type RunCommand } from './run-commands.js'
+import { prepareRunReconcile } from './run-reconcile.js'
+import { prepareProjectDirectory } from './project-directory.js'
+import type { KernelHealth } from './health-contracts.js'
 import { acceptDelivery } from './acceptance-command.js'
 import { LocalScheduler } from './local-scheduler.js'
 import { saveProductObject, isProductCommand } from './product-commands.js'
@@ -64,6 +67,7 @@ export class WorkspaceService {
     if (this.restorePrepared) throw new Error('BACKUP_RESTART_REQUIRED')
     const previous = this.ledger.find<CommandOutcome>(input)
     if (previous) return previous
+    if (startsExecution(input.command)) this.scheduler.assertAccepting()
     expireHumanRequests(this.options.store)
 
     const operation =
@@ -94,6 +98,10 @@ export class WorkspaceService {
     return result
   }
 
+  health(): KernelHealth {
+    return this.scheduler.health()
+  }
+
   async shutdown(): Promise<void> {
     this.closing = true
     await this.skills.shutdown()
@@ -112,10 +120,7 @@ export class WorkspaceService {
       return () => new SkillStore(store).command(command as SkillCommand)
     if (command.type === 'feishu.save')
       return () => new FeishuStore(store).save(command)
-    if (command.type === 'task.archive')
-      return () => archiveTask(store, command)
-    if (command.type === 'task.updateRunInput')
-      return () => updateTaskRunInput(store, command)
+    if (isRecordCommand(command)) return prepareRecordCommand(store, command)
     if (isProductCommand(command))
       return () => saveProductObject({ store, command })
     if (isBuiltinRoleCommand(command)) return prepareBuiltinRole(store, command)
@@ -150,5 +155,45 @@ export class WorkspaceService {
       case 'delivery.accept':
         return () => acceptDelivery({ store, command })
     }
+  }
+}
+
+/** 只有这些命令会产生新的执行；停止与对账在调度降级时仍须可用。 */
+const startsExecution = (command: BusinessCommand): boolean =>
+  ['run.start', 'run.retry', 'team.start', 'role.trial'].includes(command.type)
+
+/** 只修正已有记录、不产生新执行的命令。 */
+type RecordCommand = Extract<
+  BusinessCommand,
+  {
+    type:
+      | 'task.archive'
+      | 'task.updateRunInput'
+      | 'run.reconcile'
+      | 'project.confirmDirectory'
+  }
+>
+
+const isRecordCommand = (command: BusinessCommand): command is RecordCommand =>
+  [
+    'task.archive',
+    'task.updateRunInput',
+    'run.reconcile',
+    'project.confirmDirectory',
+  ].includes(command.type)
+
+const prepareRecordCommand = (
+  store: WorkspaceStore,
+  command: RecordCommand,
+): (() => { id: string }) => {
+  switch (command.type) {
+    case 'task.archive':
+      return () => archiveTask(store, command)
+    case 'task.updateRunInput':
+      return () => updateTaskRunInput(store, command)
+    case 'run.reconcile':
+      return prepareRunReconcile({ store, command })
+    case 'project.confirmDirectory':
+      return prepareProjectDirectory({ store, command })
   }
 }

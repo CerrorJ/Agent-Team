@@ -2,8 +2,11 @@ import { z } from 'zod'
 import {
   projectSettingsFields,
   projectConfigureCommandSchema,
+  projectConfirmDirectoryCommandSchema,
+  directoryIdentitySchema,
   projectContextSnapshotSchema,
 } from './project-contracts.js'
+import { runReconcileCommandSchema } from './run-reconcile-contracts.js'
 import { configurationFingerprintSchema } from './preflight-fingerprint.js'
 import { teamCommandSchemas } from './team-contracts.js'
 import {
@@ -46,6 +49,7 @@ export const projectSchema = z
     ...projectSettingsFields,
     gitUrl: z.string().max(4096),
     gitAtRegistration: z.boolean().optional(),
+    directoryIdentity: directoryIdentitySchema.optional(),
     defaultBranch: shortText,
     createdAt: z.string().datetime(),
   })
@@ -205,6 +209,8 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
   ...teamCommandSchemas,
   taskUpdateRunInputSchema,
   projectConfigureCommandSchema,
+  projectConfirmDirectoryCommandSchema,
+  runReconcileCommandSchema,
   z
     .object({
       type: z.literal('project.create'),
