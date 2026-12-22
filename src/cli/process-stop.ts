@@ -10,6 +10,47 @@ export interface ProcessStopReport {
   durationMs: number
 }
 
+/**
+ * 从 taskkill 输出取出整棵树的 PID；只看数字，不受系统语言影响。
+ * 每个目标都连同父进程列出，根进程的父进程就是本进程，因此同时出现二者才证明
+ * 枚举时根进程仍在。根进程已先退出时输出只有它自己，遗留的后代不会列出，不能据此确认。
+ */
+export const listedProcesses = (
+  output: string,
+  root: number,
+  parent: number = process.pid,
+): number[] | undefined => {
+  const listed = new Set((output.match(/\d+/g) ?? []).map(Number))
+  if (!listed.has(root) || !listed.delete(parent)) return undefined
+  return [...listed]
+}
+
+const processExists = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+  }
+}
+
+/**
+ * 子进程恰好在终止期间自行退出时，taskkill 会整体返回失败。只有它列出的每个进程
+ * 都确认不存在，才能认定整棵树已结束；仍有一个存在或清单不全就保持失败。
+ */
+const confirmListedExit = async (
+  output: string,
+  root: number,
+): Promise<boolean> => {
+  const listed = listedProcesses(output, root)
+  if (!listed) return false
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (!listed.some(processExists)) return true
+    await delay(100)
+  }
+  return false
+}
+
 const groupExists = (pid: number): boolean => {
   try {
     process.kill(-pid, 0)
@@ -49,27 +90,37 @@ export const terminateCli = async (
   return false
 }
 
-const terminateWindowsTree = (
+const terminateWindowsTree = async (
   pid: number,
   report?: (result: ProcessStopReport) => void,
-): Promise<boolean> =>
+): Promise<boolean> => {
+  const startedAt = Date.now()
+  const { output, ...result } = await runTaskkill(pid)
+
+  const confirmed =
+    result.exitCode === 0 ||
+    (result.exitCode !== null && (await confirmListedExit(output, pid)))
+
+  const failure = result.timedOut ? 'timeout' : 'failed'
+  notifyStop(report, {
+    method: 'windows-taskkill',
+    outcome: confirmed ? 'confirmed' : failure,
+    exitCode: result.exitCode,
+    errorCode: result.errorCode,
+    durationMs: Date.now() - startedAt,
+  })
+  return confirmed
+}
+
+interface TaskkillResult {
+  exitCode: number | null
+  errorCode: string | null
+  timedOut: boolean
+  output: string
+}
+
+const runTaskkill = (pid: number): Promise<TaskkillResult> =>
   new Promise((resolve) => {
-    const startedAt = Date.now()
-    let completed = false
-
-    const finish = (
-      result: Omit<ProcessStopReport, 'method' | 'durationMs'>,
-    ) => {
-      if (completed) return
-      completed = true
-      notifyStop(report, {
-        ...result,
-        method: 'windows-taskkill',
-        durationMs: Date.now() - startedAt,
-      })
-      resolve(result.outcome === 'confirmed')
-    }
-
     // 不从任务工作目录或 CLI 的 PATH 查找系统终止工具。
     const executable = join(
       process.env.SystemRoot ?? 'C:\\Windows',
@@ -79,31 +130,38 @@ const terminateWindowsTree = (
 
     const killer = spawn(executable, ['/pid', String(pid), '/t', '/f'], {
       windowsHide: true,
-      stdio: 'ignore',
+      stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
     })
 
+    let output = ''
+
+    const collect = (chunk: Buffer) => {
+      output = (output + chunk.toString('latin1')).slice(-65_536)
+    }
+
+    const finish = (result: Partial<TaskkillResult>) => {
+      clearTimeout(timer)
+      resolve({
+        exitCode: null,
+        errorCode: null,
+        timedOut: false,
+        output,
+        ...result,
+      })
+    }
+
     const timer = setTimeout(() => {
       killer.kill()
-      finish({ outcome: 'timeout', exitCode: null, errorCode: null })
+      finish({ timedOut: true })
     }, 7_000)
 
-    killer.once('error', (error: NodeJS.ErrnoException) => {
-      clearTimeout(timer)
-      finish({
-        outcome: 'failed',
-        exitCode: null,
-        errorCode: error.code ?? 'UNKNOWN',
-      })
-    })
-    killer.once('close', (code) => {
-      clearTimeout(timer)
-      finish({
-        outcome: code === 0 ? 'confirmed' : 'failed',
-        exitCode: code,
-        errorCode: null,
-      })
-    })
+    killer.stdout.on('data', collect)
+    killer.stderr.on('data', collect)
+    killer.once('error', (error: NodeJS.ErrnoException) =>
+      finish({ errorCode: error.code ?? 'UNKNOWN' }),
+    )
+    killer.once('close', (exitCode) => finish({ exitCode }))
   })
 
 const notifyStop = (

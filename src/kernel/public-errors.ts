@@ -78,7 +78,12 @@ const messages: Record<string, string> = {
   RUN_PROCESS_ALIVE: '该执行的进程仍在运行，请先结束进程再确认',
   PROJECT_DIRECTORY_CHANGED: '项目文件夹已指向其他位置，请重新确认后再执行',
   PROJECT_DIRECTORY_UNAVAILABLE: '项目文件夹已移动或不可访问，请恢复后重试',
-  CREDENTIAL_CHANNEL_BUSY: '安全凭据请求较多，稍后会自动重试',
+  CREDENTIAL_CHANNEL_BUSY: '安全凭据请求较多，请稍后重试',
+  RUN_INTERRUPTED: '应用上次退出时该执行被中断，可以重新执行',
+  HUMAN_REQUEST_INCOMPLETE:
+    'CLI 未完整提交人工处理请求，本次执行已停止，可以重新执行',
+  HUMAN_REQUEST_INVALID:
+    'CLI 提交的人工处理请求不符合要求且未能纠正，可以重新执行',
   STATE_UNCERTAIN: '旧执行状态待确认，禁止自动重跑',
   RUN_ACTIVE: '当前执行尚未结束',
   TASK_ARCHIVED: '对话已删除',

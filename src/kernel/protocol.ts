@@ -32,7 +32,7 @@ export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.21.1'
+export const KERNEL_VERSION = '0.22.0'
 export const DATA_SCHEMA_VERSION = 14
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
@@ -241,6 +241,8 @@ export const handshakeSchema = z
         'silent-start',
         'restore-abort',
         'feishu-restore-confirmation',
+        'run-reconcile',
+        'directory-confirmation',
       ]),
     ),
     /** silent 仅用于候选内核核验；此时 health 的 running 不代表可受理执行。 */

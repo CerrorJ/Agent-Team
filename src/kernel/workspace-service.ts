@@ -80,7 +80,7 @@ export class WorkspaceService {
     input: { key: string; command: BusinessCommand },
     actor: HumanActor = { channel: 'desktop', identity: 'local-owner' },
   ): CommandOutcome {
-    this.assertWritable()
+    this.assertAcceptable(input.command)
     const previous = this.ledger.find<CommandOutcome>(input)
     if (previous) return previous
     if (startsExecution(input.command)) this.scheduler?.assertAccepting()
@@ -97,7 +97,7 @@ export class WorkspaceService {
               >,
               actor,
             })
-        : this.prepare(input.command)
+        : this.prepare(input.command, actor)
 
     const result = this.ledger.execute(input, () => ({
       ...operation(),
@@ -112,6 +112,15 @@ export class WorkspaceService {
     this.scheduler?.kick()
     this.skills?.kick()
     return result
+  }
+
+  /**
+   * 退出因待确认执行而失败后，内核仍存活但不再受理业务；此时只放行对账，
+   * 否则所有者没有任何办法完成退出。
+   */
+  private assertAcceptable(command: BusinessCommand): void {
+    if (this.closing && command.type === 'run.reconcile') return
+    this.assertWritable()
   }
 
   /** 静默、退出或已准备恢复时，业务命令与渠道确认一律拒绝写入。 */
@@ -142,13 +151,15 @@ export class WorkspaceService {
 
   private prepare(
     command: Exclude<BusinessCommand, { type: 'human.resolve' }>,
+    actor: HumanActor,
   ): () => { id: string } {
     const { store, dataDirectory } = this.options
     if (command.type.startsWith('skill.'))
       return () => new SkillStore(store).command(command as SkillCommand)
     if (command.type === 'feishu.save')
       return () => new FeishuStore(store).save(command)
-    if (isRecordCommand(command)) return prepareRecordCommand(store, command)
+    if (isRecordCommand(command))
+      return prepareRecordCommand(store, command, actor)
     if (isProductCommand(command))
       return () => saveProductObject({ store, command })
     if (isBuiltinRoleCommand(command)) return prepareBuiltinRole(store, command)
@@ -213,6 +224,7 @@ const isRecordCommand = (command: BusinessCommand): command is RecordCommand =>
 const prepareRecordCommand = (
   store: WorkspaceStore,
   command: RecordCommand,
+  actor: HumanActor,
 ): (() => { id: string }) => {
   switch (command.type) {
     case 'task.archive':
@@ -220,7 +232,7 @@ const prepareRecordCommand = (
     case 'task.updateRunInput':
       return () => updateTaskRunInput(store, command)
     case 'run.reconcile':
-      return prepareRunReconcile({ store, command })
+      return prepareRunReconcile({ store, command, actor })
     case 'project.confirmDirectory':
       return prepareProjectDirectory({ store, command })
   }

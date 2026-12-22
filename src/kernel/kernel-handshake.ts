@@ -39,6 +39,8 @@ export const createHandshake = (sourceCommit: string): KernelHandshake => {
       'silent-start',
       'restore-abort',
       'feishu-restore-confirmation',
+      'run-reconcile',
+      'directory-confirmation',
     ],
     activation: 'active',
     unavailable: [],

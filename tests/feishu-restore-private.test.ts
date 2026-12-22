@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
+import { FeishuDeliveryLedger } from '../src/kernel/feishu-delivery.js'
 import { FeishuRestoreStore } from '../src/kernel/feishu-restore-store.js'
 import { FeishuStore } from '../src/kernel/feishu-store.js'
 import { RoleFeishuStore } from '../src/kernel/role-feishu-store.js'
@@ -97,9 +98,15 @@ const setup = () => {
     lostRun,
     restore: new FeishuRestoreStore(store),
     flushRole: () =>
-      flushRoleFeishuNotification({ store, binding: roleBinding, transport }),
+      flushRoleFeishuNotification({
+        ledger: new FeishuDeliveryLedger(),
+        store,
+        binding: roleBinding,
+        transport,
+      }),
     flushTask: () =>
       flushFeishuNotification({
+        ledger: new FeishuDeliveryLedger(),
         store,
         binding: channel.binding()!,
         transport,
