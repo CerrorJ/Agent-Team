@@ -12,14 +12,15 @@ import {
   validateWorkspaceContinuation,
 } from './run-workspace.js'
 import { captureRunInputs, runInputPatches } from './run-inputs.js'
-import { finishRun } from './run-outcome.js'
+import { finishRun, RunSettlementError } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import { clearRunPreview } from './live-cli.js'
 import { buildRunCliOptions } from './run-cli-options.js'
 import {
   prepareRunSkills,
-  removeSharedRunSkills,
+  recordSkillCleanupFailure,
+  tryRemoveSharedRunSkills,
   verifyRunSkills,
 } from './run-skills.js'
 
@@ -44,7 +45,7 @@ export const executeQueuedRun = async (
     const runtime = await executionModel(run, input.credentials)
     run = prepareExecutionDirectory({
       store,
-      run,
+      run: assertStillPreparing({ store, run, controller }),
       dataDirectory: input.dataDirectory,
     })
     staged = run
@@ -72,11 +73,44 @@ export const executeQueuedRun = async (
           'CLI_EXECUTION_FAILED')
         : 'CLI_EXECUTION_FAILED'
 
-    finishRun({ store, runId, failureCode })
+    settleFailure({ store, runId, failureCode })
   } finally {
-    if (staged) removeSharedRunSkills(staged)
     clearRunPreview(store, runId)
+    if (staged) cleanRunSkills(store, staged)
   }
+}
+
+/** 等待凭据期间可能已受理停止；必须在建立工作树、写入输入之前确认仍是同一次准备。 */
+const assertStillPreparing = (input: {
+  store: WorkspaceStore
+  run: Run
+  controller: AbortController
+}): Run => {
+  input.controller.signal.throwIfAborted()
+  const current = input.store.get('runs', input.run.id, runSchema)
+  if (current.status !== 'preparing' || current.version !== input.run.version)
+    throw new Error('VERSION_CONFLICT: 执行已改变')
+  return current
+}
+
+/** 连失败都写不进数据库时，把原失败码交给调度器，不能让持久状态无人负责。 */
+const settleFailure = (input: {
+  store: WorkspaceStore
+  runId: string
+  failureCode: string
+}): void => {
+  try {
+    finishRun(input)
+  } catch (error) {
+    throw new RunSettlementError(input.failureCode, error)
+  }
+}
+
+/** 文件清理失败只记到本 Run，既不覆盖已落库的结果，也不影响其他任务。 */
+const cleanRunSkills = (store: WorkspaceStore, run: Run): void => {
+  const failure = tryRemoveSharedRunSkills(run)
+  if (failure)
+    store.transaction(() => recordSkillCleanupFailure(store, run.id, failure))
 }
 
 const markRunning = (store: WorkspaceStore, run: Run): string =>
