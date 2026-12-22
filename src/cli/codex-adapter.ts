@@ -129,6 +129,41 @@ const toolInfo = (
   return undefined
 }
 
+const appToolNames: readonly string[] = [
+  CLARIFICATION_TOOL_NAME,
+  PRODUCT_SPEC_TOOL_NAME,
+  DISPATCH_TASK_TOOL_NAME,
+  REQUEST_APPROVAL_TOOL_NAME,
+  SCHEDULE_MANAGE_TOOL_NAME,
+  PLAN_REVIEW_TOOL_NAME,
+]
+
+// 应用层 MCP 工具（agent_team 服务）的统一名；其他条目返回 undefined
+const appToolName = (item: Record<string, unknown>): string | undefined =>
+  item.type === 'mcp_tool_call' &&
+  item.server === 'agent_team' &&
+  typeof item.tool === 'string' &&
+  appToolNames.includes(item.tool)
+    ? item.tool
+    : undefined
+
+/**
+ * 受控模式下人工请求的结束事件。codex-cli 0.175.0 实测：成功为 status=completed 且
+ * error=null；参数未过校验或被策略拒绝均为 status=failed。未知状态按未成功处理，
+ * 避免把含义不明的结束当成所有者可以批准的请求。
+ */
+const appToolEnd = (id: string, item: Record<string, unknown>): CliEvent => {
+  const input = item.arguments ?? item.input
+  return {
+    type: 'tool_end',
+    toolUseId: id,
+    failed:
+      item.status !== 'completed' ||
+      (item.error !== undefined && item.error !== null),
+    ...(input !== undefined && input !== null ? { input } : {}),
+  }
+}
+
 const parseStats = (usage: unknown): CliRunStats | undefined => {
   if (!isRecord(usage)) return undefined
   const inputTokens = asNumber(usage.input_tokens)
@@ -164,7 +199,12 @@ const isValidCodexReasoningEffort = (value: string): boolean =>
   (CODEX_REASONING_EFFORTS as readonly string[]).includes(value)
 
 export class CodexAdapter implements CliAdapter {
-  constructor(private readonly controlledPolicy?: ControlledCodexPolicy) {}
+  // 桌面受控路径等工具成功结束再停止；独立飞书服务没有策略对象，保持原有时机。
+  readonly stopToolConfirmation: 'start' | 'completed'
+
+  constructor(private readonly controlledPolicy?: ControlledCodexPolicy) {
+    this.stopToolConfirmation = controlledPolicy ? 'completed' : 'start'
+  }
 
   readonly id = 'codex' as const
   readonly command = 'codex'
@@ -346,26 +386,20 @@ export class CodexAdapter implements CliAdapter {
       ]
 
       // 应用层 MCP 工具（agent_team 服务）：额外吐 tool_call，把原始入参交给应用层
-      if (
-        item.type === 'mcp_tool_call' &&
-        item.server === 'agent_team' &&
-        (item.tool === CLARIFICATION_TOOL_NAME ||
-          item.tool === PRODUCT_SPEC_TOOL_NAME ||
-          item.tool === DISPATCH_TASK_TOOL_NAME ||
-          item.tool === REQUEST_APPROVAL_TOOL_NAME ||
-          item.tool === SCHEDULE_MANAGE_TOOL_NAME ||
-          item.tool === PLAN_REVIEW_TOOL_NAME)
-      ) {
+      const appTool = appToolName(item)
+      if (appTool) {
         events.push({
           type: 'tool_call',
           toolUseId: item.id,
-          toolName: item.tool,
+          toolName: appTool,
           input: item.arguments ?? item.input,
         })
       }
       return events
     }
     if (event.type === 'item.completed') {
+      if (this.controlledPolicy && appToolName(item))
+        return [appToolEnd(item.id, item)]
       const exitCode = asNumber(item.exit_code)
       return [
         {

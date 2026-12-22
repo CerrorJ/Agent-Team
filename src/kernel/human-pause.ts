@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import type { CliRunResult } from '../cli/types.js'
+import type { CliRunResult, CliToolCall } from '../cli/types.js'
 import { runSchema, type Run } from './business-contracts.js'
 import {
   humanPayloadSchema,
@@ -88,24 +88,36 @@ const createRequest = (
 }
 
 const findHumanPayload = (result: CliRunResult): HumanPayload | undefined => {
-  for (const call of result.toolCalls ?? []) {
-    const name = call.toolName.replace(/^mcp__agent_team__/, '')
-    if (name === 'request_clarification')
-      return humanPayloadSchema.parse({
-        kind: 'clarification',
-        request: call.input,
-      })
-    if (name === 'request_approval')
-      return humanPayloadSchema.parse({
-        kind: 'operation',
-        request: call.input,
-      })
-    if (
-      name === 'request_plan_review' &&
-      typeof call.input === 'object' &&
-      call.input
-    )
-      return humanPayloadSchema.parse({ ...call.input, kind: 'plan' })
-  }
+  const call = result.toolCalls?.find(isHumanCall)
+  if (call) return parseHumanCall(call)
+  // 模型请求过人工处理，但每次都被工具拒绝且没有纠正成功：所有者从未看到请求，
+  // 不能把随后的普通回答当成已获批准的正常完成。
+  if (result.rejectedToolCalls?.some(isHumanCall))
+    throw new Error('HUMAN_REQUEST_INVALID')
   return undefined
+}
+
+const humanToolName = (call: CliToolCall): string =>
+  call.toolName.replace(/^mcp__agent_team__/, '')
+
+const isHumanCall = (call: CliToolCall): boolean =>
+  ['request_clarification', 'request_approval', 'request_plan_review'].includes(
+    humanToolName(call),
+  )
+
+/** MCP 端已校验过一次；这里仍以领域契约为准，不符时给出明确原因而非通用执行失败。 */
+const parseHumanCall = (call: CliToolCall): HumanPayload => {
+  const name = humanToolName(call)
+
+  const parsed = humanPayloadSchema.safeParse(
+    name === 'request_plan_review'
+      ? { ...(call.input as object | null), kind: 'plan' }
+      : {
+          kind: name === 'request_approval' ? 'operation' : 'clarification',
+          request: call.input,
+        },
+  )
+
+  if (!parsed.success) throw new Error('HUMAN_REQUEST_INVALID')
+  return parsed.data
 }

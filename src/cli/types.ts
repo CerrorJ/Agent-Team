@@ -72,7 +72,8 @@ export type CliEvent =
       label: string
       detail?: string
     }
-  | { type: 'tool_end'; toolUseId: string; failed: boolean }
+  // input 仅由能在结束事件里给出最终入参的应用层工具携带，供停止判定使用。
+  | { type: 'tool_end'; toolUseId: string; failed: boolean; input?: unknown }
   | { type: 'context'; usedTokens: number }
   | { type: 'stats'; stats: CliRunStats }
   | {
@@ -106,6 +107,9 @@ export interface CliAdapter {
   readonly id: CliId
   readonly command: string
   readonly displayName: string
+  // 停止工具何时算数：默认 start 沿用“出现调用即终止”；completed 要求工具成功结束，
+  // 只有适配器能可靠报告结束状态、且所连工具服务会校验参数时才能声明。
+  readonly stopToolConfirmation?: 'start' | 'completed'
   // 新会话组装参数
   buildArgs(
     prompt: string,

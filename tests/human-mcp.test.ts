@@ -31,6 +31,12 @@ test('受信MCP真实子进程只注册三个人工请求，回执不冒充批�
       'request_clarification',
       'request_plan_review',
     ])
+    // 缺少声明时，approval_policy=never 的 Codex 会拒绝调用，请求永远无法成功完成。
+    for (const tool of tools.tools)
+      assert.deepEqual(tool.annotations, {
+        destructiveHint: false,
+        openWorldHint: false,
+      })
 
     const result = await client.callTool({
       name: 'request_approval',
