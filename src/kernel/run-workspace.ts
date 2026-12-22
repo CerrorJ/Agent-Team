@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { runGitCommand } from './git-command.js'
+import { verifyProjectDirectory } from './directory-identity.js'
 import type { Project, Run } from './business-contracts.js'
 import {
   applyRunInputPatches,
@@ -40,22 +41,29 @@ const isRepositoryRoot = (path: string): boolean => {
   }
 }
 
-export const inspectExecutionWorkspace = (project: Project) =>
-  sharedFolderProject(project)
+/** observedDirectory 只进入配置指纹：旧项目没有身份记录，也能发现预检到启动之间的替换。 */
+export const inspectExecutionWorkspace = (project: Project) => {
+  const observedDirectory = verifyProjectDirectory(project)
+  return sharedFolderProject(project)
     ? {
         baselineCommit: '',
         currentBranch: null,
         currentCommit: '',
         workspaceMode: 'shared' as const,
+        observedDirectory,
       }
     : {
         ...inspectProjectExecution(project),
         workspaceMode: 'isolated' as const,
+        observedDirectory,
       }
+}
 
-/** 共享目录没有基线；空字符串即表示该Run按共享目录或空目录执行。 */
-export const executionBaseline = (project: Project): string =>
-  sharedFolderProject(project) ? '' : projectBaseline(project)
+/** 共享目录没有基线；空字符串即表示该Run按共享目录或空目录执行。创建 Run 前在此拒绝已变化的目录。 */
+export const executionBaseline = (project: Project): string => {
+  verifyProjectDirectory(project)
+  return sharedFolderProject(project) ? '' : projectBaseline(project)
+}
 
 export const plannedRunWorkspace = (input: {
   project: Project
@@ -94,7 +102,11 @@ export const prepareRunWorkspace = (input: {
   dataDirectory: string
 }): void => {
   const mode = runWorkspaceMode(input.run)
-  if (mode === 'isolated') return prepareRunWorktree(input)
+  if (mode === 'isolated') {
+    // 登记后才初始化 Git 的普通文件夹仍要核对，避免在排队期间换入的仓库里建分支。
+    verifyProjectDirectory(input.project)
+    return prepareRunWorktree(input)
+  }
   if (mode === 'shared') return assertSharedDirectory(input.project, input.run)
   assertOwnedDirectory(input.run, input.dataDirectory)
   if (existsSync(input.run.workDirectory))
@@ -137,18 +149,14 @@ export const collectWorkspaceDelivery = (
         inputDeliveryIds: run.inputDeliveryIds ?? [],
       }
 
-/** 共享目录必须仍是登记的项目目录；被替换为链接或移走时拒绝执行。 */
+/**
+ * 排队或等待人工期间目录可能被移走、替换，执行前再核对一次，之后才写入技能文件并启动 CLI。
+ * 工作路径与登记路径是同一字符串，只比较二者没有意义，必须核对登记的目录身份。
+ */
 const assertSharedDirectory = (project: Project, run: Run): void => {
-  try {
-    const actual = realpathSync.native(run.workDirectory)
-    if (
-      actual !== realpathSync.native(project.repositoryPath) ||
-      !statSync(actual).isDirectory()
-    )
-      throw new Error('INVALID_WORKSPACE')
-  } catch {
-    throw new Error('INVALID_WORKSPACE: 项目目录已移动或不可访问')
-  }
+  if (run.workDirectory !== project.repositoryPath)
+    throw new Error('INVALID_WORKSPACE: 执行目录与项目登记不一致')
+  verifyProjectDirectory(project)
 }
 
 const assertOwnedDirectory = (run: Run, dataDirectory: string): void => {

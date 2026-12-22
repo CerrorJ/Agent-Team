@@ -1,14 +1,10 @@
 import { runGitCommand } from './git-command.js'
-import {
-  existsSync,
-  realpathSync,
-  mkdtempSync,
-  rmdirSync,
-  statSync,
-} from 'node:fs'
+import { existsSync, realpathSync, mkdtempSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { relative, resolve, isAbsolute, join } from 'node:path'
 import type { Project, Run } from './business-contracts.js'
+import { readDirectoryIdentity } from './directory-identity.js'
+import type { DirectoryIdentity } from './project-contracts.js'
 import { runDeliveryPathspec } from './run-skills.js'
 
 const git = (
@@ -57,14 +53,13 @@ export const inspectProjectRegistration = (input: {
   repositoryPath: string
   defaultBranch: string
 }) => {
-  let directory: string
+  let directoryIdentity: DirectoryIdentity
   try {
-    directory = realpathSync.native(input.repositoryPath)
-    if (!statSync(directory).isDirectory())
-      throw new Error('PROJECT_FOLDER_REQUIRED')
+    directoryIdentity = readDirectoryIdentity(input.repositoryPath)
   } catch {
     throw new Error('PROJECT_FOLDER_REQUIRED')
   }
+  const directory = directoryIdentity.realPath
   const root = readRegistrationFact(() => repositoryRoot(directory, git).root)
   const gitAtRegistration = root !== undefined && !relative(directory, root)
   if (gitAtRegistration)
@@ -80,6 +75,7 @@ export const inspectProjectRegistration = (input: {
     repositoryPath: directory,
     gitUrl: origin ? redactGitUrl(origin) : '',
     gitAtRegistration,
+    directoryIdentity,
   }
 }
 

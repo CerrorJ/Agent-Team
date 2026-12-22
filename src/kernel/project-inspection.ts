@@ -1,6 +1,7 @@
 import { projectSchema, type Project } from './business-contracts.js'
 import { performance } from 'node:perf_hooks'
 import type { WorkspaceStore } from './workspace-store.js'
+import { inspectProjectDirectory } from './directory-identity.js'
 import { inspectProjectRepository } from './git-workspace.js'
 import { runGitCommand } from './git-command.js'
 import { publicError } from './public-errors.js'
@@ -15,9 +16,21 @@ export const inspectProject = (store: WorkspaceStore, projectId: string) => {
     projectVersion: project.version,
     repositoryPath: project.repositoryPath,
     defaultBranch: project.defaultBranch,
+    ...inspectDirectory(project),
     ...inspectGit(project),
     checkedAt: new Date().toISOString(),
   })
+}
+
+const inspectDirectory = (project: Project) => {
+  if (project.gitAtRegistration !== false) return {}
+  try {
+    return { directory: inspectProjectDirectory(project) }
+  } catch (error) {
+    return {
+      directory: { state: 'unavailable', code: publicError(error).code },
+    }
+  }
 }
 
 type Query = (cwd: string, args: string[]) => string
