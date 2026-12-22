@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   closeSync,
+  existsSync,
   openSync,
   readSync,
   lstatSync,
@@ -135,6 +136,10 @@ export const copyBackupFiles = (input: {
     copyFileSync(backupFilePath(input.source, file.path), path)
   }
 }
+
+/** 目录存在时按物理路径比较；尚未建立时退回规范化的绝对路径。 */
+export const physicalPath = (path: string): string =>
+  existsSync(path) ? realpathSync.native(path) : resolve(path)
 
 export const isPathInside = (parent: string, child: string): boolean => {
   const local = relative(resolve(parent), resolve(child))

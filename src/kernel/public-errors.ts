@@ -8,6 +8,8 @@ const messages: Record<string, string> = {
     '请先结束在途任务、人工等待与技能安装，并核对状态待确认执行',
   BACKUP_TARGET_INVALID: '请选择数据目录与项目仓库之外的新备份位置',
   BACKUP_RESTART_REQUIRED: '恢复数据已准备，需完成内核重启后继续操作',
+  BACKUP_RESTORE_MISMATCH: '恢复标识或目标目录与已准备的恢复不符，状态未改变',
+  KERNEL_SILENT: '工作台正在核验，激活后才能操作',
   SKILL_PATH_INVALID: '技能包含不可移植路径、覆盖冲突或符号链接',
   SKILL_SOURCE_INVALID: '技能来源、固定提交、目录或许可证不完整',
   SKILL_METADATA_INVALID: 'SKILL.md元数据无效或与目录名称不符',
@@ -35,6 +37,8 @@ const messages: Record<string, string> = {
   FEISHU_NOT_CONFIGURED: '请先填写并启用专用开发飞书应用绑定',
   FEISHU_APP_IN_USE: '该飞书应用已属于其他角色或工作空间连接，请使用独立应用',
   FEISHU_IDENTITY_MISMATCH: '飞书应用、租户、所有者、会话或绑定版本不匹配',
+  FEISHU_RESTORE_UNCONFIRMED:
+    '此飞书关联来自恢复的备份，请核对群与会话并确认后再继续投递',
   FEISHU_NETWORK_FAILED: '飞书连接或消息请求未完成，业务状态已保留',
   FEISHU_DELIVERY_UNCERTAIN:
     '消息首次发送结果待确认，已停止超过去重期限的自动重发',

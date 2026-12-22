@@ -6,6 +6,8 @@ import { preflightInputSchema } from './preflight-contracts.js'
 import { cliCheckInputSchema } from './cli-check-contracts.js'
 import { projectInspectionInputSchema } from './project-inspection-contracts.js'
 import { taskTimelineInputSchema } from './task-timeline-contracts.js'
+import { PROTOCOL_VERSION, requestBase } from './request-base.js'
+import { maintenanceRequestSchemas } from './maintenance-requests.js'
 export * from './project-inspection-contracts.js'
 export * from './cli-check-contracts.js'
 export * from './preflight-contracts.js'
@@ -20,6 +22,8 @@ export * from './human-contracts.js'
 export * from './feishu-contracts.js'
 export * from './skill-contracts.js'
 export * from './backup-contracts.js'
+export * from './restore-contracts.js'
+export * from './feishu-restore-contracts.js'
 export * from './diagnostic-contracts.js'
 export * from './task-run-input-contracts.js'
 export * from './task-timeline-contracts.js'
@@ -27,14 +31,9 @@ export * from './live-cli-contracts.js'
 export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
-export const PROTOCOL_VERSION = 1 as const
+export { PROTOCOL_VERSION }
 export const KERNEL_VERSION = '0.21.1'
 export const DATA_SCHEMA_VERSION = 14
-
-const requestBase = {
-  protocolVersion: z.literal(PROTOCOL_VERSION),
-  requestId: z.string().uuid(),
-}
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -117,30 +116,7 @@ export const requestSchema = z.discriminatedUnion('method', [
       roleId: z.string().uuid(),
     })
     .strict(),
-  z
-    .object({
-      ...requestBase,
-      method: z.literal('workspace.backup'),
-      backupId: z.string().uuid(),
-      targetDirectory: z.string().min(1).max(4096),
-    })
-    .strict(),
-  z
-    .object({
-      ...requestBase,
-      method: z.literal('workspace.backup.inspect'),
-      backupDirectory: z.string().min(1).max(4096),
-    })
-    .strict(),
-  z
-    .object({
-      ...requestBase,
-      method: z.literal('workspace.restore'),
-      expectedManifestDigest: z.string().regex(/^[a-f0-9]{64}$/),
-      backupDirectory: z.string().min(1).max(4096),
-      targetDirectory: z.string().min(1).max(4096),
-    })
-    .strict(),
+  ...maintenanceRequestSchemas,
   z
     .object({ ...requestBase, method: z.literal('workspace.snapshot') })
     .strict(),
@@ -262,8 +238,13 @@ export const handshakeSchema = z
         'environment-diagnostics',
         'cli-checks',
         'project-inspection',
+        'silent-start',
+        'restore-abort',
+        'feishu-restore-confirmation',
       ]),
     ),
+    /** silent 仅用于候选内核核验；此时 health 的 running 不代表可受理执行。 */
+    activation: z.enum(['active', 'silent']),
     unavailable: z.array(z.string()),
     runtime: z
       .object({ node: z.string(), platform: z.string(), arch: z.string() })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { feishuRestoreImpactSchema } from './feishu-restore-contracts.js'
 
 export const backupFileSchema = z
   .object({
@@ -31,5 +32,6 @@ export const backupInspectionSchema = z
     projects: z.number().int().nonnegative(),
     tasks: z.number().int().nonnegative(),
     skills: z.number().int().nonnegative(),
+    feishu: feishuRestoreImpactSchema,
   })
   .strict()

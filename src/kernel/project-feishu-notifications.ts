@@ -14,6 +14,7 @@ import {
   deliverySchema,
 } from './business-contracts.js'
 import { HumanStore } from './human-store.js'
+import { FeishuRestoreStore } from './feishu-restore-store.js'
 
 const notification = z.object({
   taskId: z.string().uuid(),
@@ -153,6 +154,9 @@ const deliver = async (context: Context, item: Pending) => {
 
 export const flushProjectCard = async (context: Context) => {
   const { store, route } = context
+  const target = { kind: 'project' as const, projectId: route.projectId }
+  // 同一机器人的其他项目已连接时，恢复后未确认的路由也不能借用该连接投递。
+  if (new FeishuRestoreStore(store).isPending(target)) return
   const channel = new ProjectFeishuStore(store)
   channel.check(route.projectId, route.version)
   const item = nextCard(store, route)

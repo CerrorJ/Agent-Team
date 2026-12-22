@@ -20,18 +20,18 @@ import type { FeishuTransportFactory } from './feishu-transport.js'
 import { FeishuRolePairing } from './feishu-role-pairing.js'
 import { RoleFeishuRuntime } from './role-feishu-runtime.js'
 import type { SkillFetch } from './skill-download.js'
+import { FeishuRestoreStore } from './feishu-restore-store.js'
+import type { FeishuRestoreInput } from './feishu-restore-contracts.js'
+import { allowedWhileSilent } from './silent-mode.js'
+import { createHandshake } from './kernel-handshake.js'
 import { scanLocalSkills } from './local-skills.js'
 import {
   WorkspaceMaintenance,
   isMaintenanceRequest,
 } from './workspace-maintenance.js'
 import {
-  DATA_SCHEMA_VERSION,
-  KERNEL_VERSION,
-  PROTOCOL_VERSION,
   deliverySchema,
   runSchema,
-  handshakeSchema,
   requestSchema,
   type KernelEvent,
   type KernelHandshake,
@@ -48,11 +48,20 @@ export interface KernelOptions {
   feishuCredentials?: FeishuCredentialResolver
   feishuTransport?: FeishuTransportFactory
   skillFetch?: SkillFetch
+  /** 只打开并核验数据，不连接飞书、不投递、不派发执行，直到收到 kernel.activate。 */
+  silent?: boolean
 }
 
 /** 导入不读取 .env 或启动渠道；创建后仅恢复已授权的本机任务。 */
 export const createKernel = (options: KernelOptions): EmbeddedKernel =>
   new EmbeddedKernel(options)
+
+const channelPorts = (options: KernelOptions) => ({
+  ...(options.feishuCredentials
+    ? { credentials: options.feishuCredentials }
+    : {}),
+  ...(options.feishuTransport ? { factory: options.feishuTransport } : {}),
+})
 
 export class EmbeddedKernel {
   private readonly journal: KernelJournal
@@ -62,44 +71,44 @@ export class EmbeddedKernel {
   private readonly roleFeishu: RoleFeishuRuntime
   private readonly maintenance: WorkspaceMaintenance
   private readonly cliInspection: CliInspection
+  private readonly restored: FeishuRestoreStore
   private readonly pairing = new FeishuRolePairing()
   private stopped = false
   private stopping: Promise<{ state: 'stopped' }> | undefined
-  readonly handshake: KernelHandshake
+
+  private readonly identity: KernelHandshake
+
+  get handshake(): KernelHandshake {
+    return {
+      ...this.identity,
+      activation: this.service.silent ? 'silent' : 'active',
+    }
+  }
 
   constructor(private readonly options: KernelOptions) {
-    this.handshake = createHandshake(options.sourceCommit)
+    this.identity = createHandshake(options.sourceCommit)
     this.cliInspection = new CliInspection({ cwd: options.dataDirectory })
     this.journal = new KernelJournal(options.dataDirectory)
     try {
       this.store = new WorkspaceStore(this.journal.database)
+      this.restored = new FeishuRestoreStore(this.store)
       this.service = new WorkspaceService({
         store: this.store,
         dataDirectory: options.dataDirectory,
         ...(options.execute ? { execute: options.execute } : {}),
         ...(options.credentials ? { credentials: options.credentials } : {}),
         ...(options.skillFetch ? { skillFetch: options.skillFetch } : {}),
+        silent: options.silent ?? false,
       })
-      this.feishu = new FeishuRuntime({
+
+      const channel = {
         store: this.store,
         service: this.service,
-        ...(options.feishuCredentials
-          ? { credentials: options.feishuCredentials }
-          : {}),
-        ...(options.feishuTransport
-          ? { factory: options.feishuTransport }
-          : {}),
-      })
-      this.roleFeishu = new RoleFeishuRuntime({
-        store: this.store,
-        service: this.service,
-        ...(options.feishuCredentials
-          ? { credentials: options.feishuCredentials }
-          : {}),
-        ...(options.feishuTransport
-          ? { factory: options.feishuTransport }
-          : {}),
-      })
+        ...channelPorts(options),
+      }
+
+      this.feishu = new FeishuRuntime(channel)
+      this.roleFeishu = new RoleFeishuRuntime(channel)
       this.maintenance = new WorkspaceMaintenance({
         store: this.store,
         service: this.service,
@@ -107,7 +116,7 @@ export class EmbeddedKernel {
         sourceCommit: options.sourceCommit,
       })
       this.emit('kernel.started')
-      this.roleFeishu.projects.restore()
+      if (!this.service.silent) this.roleFeishu.projects.restore()
     } catch (error) {
       this.journal.close()
       throw error
@@ -126,6 +135,8 @@ export class EmbeddedKernel {
       return this.reject(request.requestId, new Error('KERNEL_STOPPED'))
     }
     try {
+      if (this.service.silent && !allowedWhileSilent(request))
+        throw new Error('KERNEL_SILENT')
       if (request.method === 'workspace.command') {
         const outcome = this.service.command(request)
         if (request.command.type === 'feishu.save')
@@ -182,6 +193,8 @@ export class EmbeddedKernel {
     switch (request.method) {
       case 'kernel.handshake':
         return this.handshake
+      case 'kernel.activate':
+        return this.activate()
       case 'kernel.health':
         return this.service.health()
       case 'kernel.diagnostics':
@@ -193,6 +206,15 @@ export class EmbeddedKernel {
         return this.journal.read(request.after)
       case 'workspace.snapshot':
         return this.store.snapshot()
+      case 'kernel.shutdown':
+        return this.shutdown()
+      default:
+        return this.readObject(request)
+    }
+  }
+
+  private readObject(request: KernelRequest): unknown {
+    switch (request.method) {
       case 'workspace.delivery':
         return this.store.get('deliveries', request.id, deliverySchema)
       case 'workspace.run':
@@ -200,16 +222,38 @@ export class EmbeddedKernel {
       case 'workspace.activity':
         this.store.get('runs', request.id, runSchema)
         return this.store.activity(request.id)
-      case 'kernel.shutdown':
-        return this.shutdown()
+      default:
+        throw new Error('VALIDATION_FAILED')
     }
+  }
+
+  /** 宿主切换数据指针后调用；恢复的旧飞书关联仍须所有者另行确认。 */
+  private activate(): { activation: 'active' } {
+    if (this.service.silent) {
+      this.service.activate()
+      this.roleFeishu.projects.restore()
+    }
+    return { activation: 'active' }
+  }
+
+  private restoredChannels(input: FeishuRestoreInput) {
+    if (input.action === 'confirm') {
+      this.service.assertWritable()
+      this.restored.confirm(input)
+      // 私聊渠道沿用显式连接；项目话题群在确认后按正常启动方式恢复。
+      this.roleFeishu.projects.restore()
+    }
+    return this.restored.status()
   }
 
   private channelRequest(request: KernelRequest): unknown {
     switch (request.method) {
       case 'feishu.project':
         return this.roleFeishu.projects.dispatch(request.input)
+      case 'feishu.restore':
+        return this.restoredChannels(request.input)
       case 'feishu.connect':
+        this.restored.assertConfirmed({ kind: 'workspace' })
         return this.feishu.connect().then(() => this.feishu.status())
       case 'feishu.disconnect':
         this.feishu.close()
@@ -217,6 +261,7 @@ export class EmbeddedKernel {
       case 'feishu.status':
         return this.feishu.status()
       case 'feishu.role.connect':
+        this.restored.assertConfirmed({ kind: 'role', roleId: request.roleId })
         return this.roleFeishu
           .connect(request)
           .then(() => this.roleFeishu.status(request.roleId))
@@ -273,44 +318,4 @@ export class EmbeddedKernel {
       error: publicError(error),
     }
   }
-}
-
-const createHandshake = (sourceCommit: string): KernelHandshake => {
-  return handshakeSchema.parse({
-    kernelVersion: KERNEL_VERSION,
-    protocolVersion: PROTOCOL_VERSION,
-    dataSchemaVersion: DATA_SCHEMA_VERSION,
-    sourceCommit: sourceCommit,
-    capabilities: [
-      'health',
-      'persistent-events',
-      'graceful-shutdown',
-      'local-workflow',
-      'product-catalog',
-      'requirement-metadata',
-      'project-settings',
-      'role-trials',
-      'role-configuration',
-      'role-copy',
-      'task-preflight',
-      'team-workflow',
-      'team-configuration',
-      'codex-and-claude',
-      'human-workflow',
-      'feishu-channel',
-      'role-feishu-routing',
-      'project-feishu-topics',
-      'skills',
-      'workspace-backup',
-      'environment-diagnostics',
-      'cli-checks',
-      'project-inspection',
-    ],
-    unavailable: [],
-    runtime: {
-      node: process.versions.node,
-      platform: process.platform,
-      arch: process.arch,
-    },
-  })
 }

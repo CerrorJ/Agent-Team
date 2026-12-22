@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createKernel } from './kernel.js'
 import { CredentialChannel } from './credential-channel.js'
 import { ShutdownExit } from './shutdown-exit.js'
+import { parseStartOptions } from './start-options.js'
 
 interface ParentPort {
   postMessage(message: unknown): void
@@ -13,8 +14,7 @@ const parentPort = (process as NodeJS.Process & { parentPort?: ParentPort })
   .parentPort
 
 if (!parentPort) throw new Error('嵌入式入口需要宿主的私有消息端口')
-const dataDirectory = process.argv[2]
-if (!dataDirectory) throw new Error('缺少独立数据目录')
+const startOptions = parseStartOptions(process.argv.slice(2))
 
 const manifest = JSON.parse(
   readFileSync(new URL('./manifest.json', import.meta.url), 'utf8'),
@@ -25,7 +25,7 @@ const credentials = new CredentialChannel((message) =>
 )
 
 const kernel = createKernel({
-  dataDirectory,
+  ...startOptions,
   sourceCommit: manifest.sourceCommit,
   credentials: credentials.resolve,
   feishuCredentials: credentials.resolveFeishu,
