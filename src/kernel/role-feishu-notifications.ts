@@ -3,7 +3,8 @@ import type { WorkspaceStore } from './workspace-store.js'
 import type { FeishuBinding } from './feishu-contracts.js'
 import type { FeishuTransport } from './feishu-transport.js'
 import { taskStatusCard } from './feishu-card.js'
-import { RoleFeishuStore } from './role-feishu-store.js'
+import { RoleFeishuStore, type RoleNotification } from './role-feishu-store.js'
+import { deliverNext, type FeishuDeliveryLedger } from './feishu-delivery.js'
 import { runSchema, taskSchema } from './business-contracts.js'
 import { HumanStore } from './human-store.js'
 
@@ -12,14 +13,35 @@ export const flushRoleFeishuNotification = async (input: {
   store: WorkspaceStore
   binding: FeishuBinding
   transport: FeishuTransport
-}): Promise<void> => {
+  ledger: FeishuDeliveryLedger
+}): Promise<void> =>
+  deliverNext({
+    ledger: input.ledger,
+    transport: input.transport,
+    ...roleDeliveries(input.store, input.binding),
+    deliver: (pending) => deliver(input, pending),
+  })
+
+export const roleDeliveries = (
+  store: WorkspaceStore,
+  binding: FeishuBinding,
+) => ({
+  scope: binding.id,
+  pending: (deliverableOnly: boolean) =>
+    new RoleFeishuStore(store)
+      .pending(binding, deliverableOnly)
+      .map((item) => ({ ...item, key: item.runId })),
+})
+
+const deliver = async (
+  input: {
+    store: WorkspaceStore
+    binding: FeishuBinding
+    transport: FeishuTransport
+  },
+  pending: RoleNotification,
+): Promise<void> => {
   const channel = new RoleFeishuStore(input.store)
-  const pending = channel.pending(input.binding, true)[0]
-  if (!pending) {
-    if (channel.pending(input.binding).length)
-      throw new Error('FEISHU_DELIVERY_UNCERTAIN')
-    return
-  }
   const current = contentForRun(input.store, input.binding, pending.runId)
   if (pending.messageId) {
     await input.transport.update({

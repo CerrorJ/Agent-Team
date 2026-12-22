@@ -13,7 +13,16 @@ import {
   type FeishuTransportFactory,
 } from './feishu-transport.js'
 import { applyFeishuAction } from './feishu-actions.js'
-import { flushFeishuNotification } from './feishu-notifications.js'
+import {
+  flushFeishuNotification,
+  workspaceDeliveries,
+} from './feishu-notifications.js'
+import {
+  deliveryCounts,
+  deliveryErrorCode,
+  FeishuDeliveryLedger,
+} from './feishu-delivery.js'
+import { feishuCredentialError } from './credential-contracts.js'
 import { publicError } from './public-errors.js'
 
 export type FeishuCredentialResolver = (
@@ -27,6 +36,7 @@ export class FeishuRuntime {
   private version: number | null = null
   private errorCode: string | null = null
   private busy = false
+  private ledger = new FeishuDeliveryLedger()
   private phase: 'disconnected' | 'connecting' | 'failed' = 'disconnected'
   private inFlight: Promise<void> | undefined
   private timer: ReturnType<typeof setInterval> | undefined
@@ -72,13 +82,24 @@ export class FeishuRuntime {
   }
 
   status() {
-    const channel = new FeishuStore(this.options.store)
-    const binding = channel.binding()
+    const { store } = this.options
+    const binding = new FeishuStore(store).binding()
+
+    const counts = binding
+      ? deliveryCounts({
+          ledger: this.ledger,
+          ...workspaceDeliveries(store, binding),
+        })
+      : { pending: 0, retrying: 0, failed: 0, uncertain: 0 }
+
     return {
       state: this.transport?.state() ?? this.phase,
       bindingVersion: this.version,
       errorCode: this.errorCode,
-      pendingNotifications: binding ? channel.pending(binding).length : 0,
+      pendingNotifications: counts.pending,
+      retryingNotifications: counts.retrying,
+      failedNotifications: counts.failed,
+      uncertainNotifications: counts.uncertain,
     }
   }
 
@@ -89,6 +110,8 @@ export class FeishuRuntime {
     this.transport = undefined
     this.version = null
     this.errorCode = null
+    // 重新连接是用户的明确重试；在途的旧投递只会写入被丢弃的旧记录。
+    this.ledger = new FeishuDeliveryLedger()
     this.phase = 'disconnected'
   }
 
@@ -119,12 +142,13 @@ export class FeishuRuntime {
             appId: binding.appId,
           }),
         )
-    } catch {
+    } catch (error) {
+      const failure = feishuCredentialError(error)
       if (generation === this.generation) {
         this.phase = 'failed'
-        this.errorCode = 'FEISHU_NOT_CONFIGURED'
+        this.errorCode = failure.message
       }
-      throw new Error('FEISHU_NOT_CONFIGURED')
+      throw failure
     }
   }
 
@@ -176,22 +200,21 @@ export class FeishuRuntime {
       return
     }
     this.busy = true
+    const ledger = this.ledger
+    let failure: unknown
     try {
       await flushFeishuNotification({
         store: this.options.store,
         binding,
         transport: this.transport,
+        ledger,
       })
-      this.errorCode = null
     } catch (error) {
-      this.errorCode = notificationErrorCode(error)
+      failure = error
     } finally {
       this.busy = false
     }
+    if (generation === this.generation)
+      this.errorCode = deliveryErrorCode(ledger, failure)
   }
 }
-
-const notificationErrorCode = (error: unknown): string =>
-  error instanceof Error && error.message === 'FEISHU_DELIVERY_UNCERTAIN'
-    ? error.message
-    : 'FEISHU_NETWORK_FAILED'

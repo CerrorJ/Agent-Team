@@ -62,7 +62,14 @@ export const feishuStatusSchema = z
     ]),
     bindingVersion: z.number().int().positive().nullable(),
     errorCode: z.string().max(100).nullable(),
+    // 以下三项互不重叠，均已计入 pendingNotifications；旧内核不返回。
     pendingNotifications: z.number().int().nonnegative(),
+    /** 投递失败，退避后自动重试。 */
+    retryingNotifications: z.number().int().nonnegative().optional(),
+    /** 平台明确拒绝或消息已不可更新，不再自动重试。 */
+    failedNotifications: z.number().int().nonnegative().optional(),
+    /** 首次发送结果未知且已超过去重期限，需人工核对。 */
+    uncertainNotifications: z.number().int().nonnegative().optional(),
   })
   .strict()
 

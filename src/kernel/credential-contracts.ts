@@ -55,5 +55,13 @@ export const credentialResponseSchema = z
     value: z.string().min(1).max(16384).nullable(),
   })
   .strict()
+/** 飞书侧统一错误口径：通道过载可稍后重试，其余才提示用户核对配置。 */
+export const feishuCredentialError = (error: unknown): Error =>
+  new Error(
+    error instanceof Error && error.message === 'CREDENTIAL_CHANNEL_BUSY'
+      ? error.message
+      : 'FEISHU_NOT_CONFIGURED',
+  )
+
 export type CredentialBinding = z.infer<typeof credentialBindingSchema>
 export type CredentialResolver = (binding: CredentialBinding) => Promise<string>
