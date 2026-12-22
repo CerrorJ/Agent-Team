@@ -8,6 +8,8 @@ import {
   type Run,
 } from './business-contracts.js'
 import { collectWorkspaceDelivery } from './run-workspace.js'
+import type { HumanActor } from './human-contracts.js'
+import type { ProcessEvidence } from './run-process-evidence.js'
 import { trialSucceeded } from './role-trial-files.js'
 import { finishRoleTrial } from './role-trial-state.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -116,7 +118,66 @@ const saveDelivery = (input: {
   })
 }
 
-const markUncertain = (store: WorkspaceStore, run: Run): void => {
+/** 结果未能写入数据库：进程情况已知，但持久状态仍停在旧值，需由调度器保留并补写。 */
+export class RunSettlementError extends Error {
+  constructor(
+    readonly failureCode: string,
+    cause: unknown,
+  ) {
+    super('RUN_NOT_SETTLED', { cause })
+  }
+}
+
+export interface ReconcileAudit {
+  confirmedBy: HumanActor
+  evidence: Exclude<ProcessEvidence, 'alive'>
+  note: string
+}
+
+/**
+ * 对账收尾，由调用方提供事务。它不是普通状态转换：只在确认进程结束后把
+ * 遗留执行归入“中断”，任务回到可重试；审计事件保留确认人、依据与备注。
+ */
+export const interruptRun = (input: {
+  store: WorkspaceStore
+  run: Run
+  audit: ReconcileAudit
+}): void => {
+  const { store, run, audit } = input
+  const endedAt = new Date().toISOString()
+  const version = run.version + 1
+  store.database
+    .prepare(
+      "UPDATE execution_segments SET ended_at=?,status='ended' WHERE run_id=? AND ended_at IS NULL",
+    )
+    .run(endedAt, run.id)
+  store.updateRun({
+    ...run,
+    version,
+    status: 'interrupted',
+    processState: 'confirmed_ended',
+    failureCode: 'RUN_INTERRUPTED',
+    endedAt,
+    pendingHumanRequestId: null,
+    continuation: null,
+  })
+  store.event('run.reconciled', {
+    id: run.id,
+    version,
+    previousStatus: run.status,
+    ...audit,
+  })
+  store.event('run.activity', {
+    id: run.id,
+    version,
+    label: `process_reconcile:${audit.confirmedBy.channel}:${audit.evidence}`,
+  })
+  const task = store.get('tasks', run.taskId, taskSchema)
+  store.updateTask({ ...task, version: task.version + 1, status: 'ready' })
+  finishRoleTrial(store, run, false, 'RUN_INTERRUPTED')
+}
+
+export const markUncertain = (store: WorkspaceStore, run: Run): void => {
   store.transaction(() =>
     store.updateRun({
       ...run,

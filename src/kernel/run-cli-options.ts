@@ -9,6 +9,9 @@ import { runInputContext } from './run-inputs.js'
 import { runSkillContext } from './run-skills.js'
 import { recordLiveCli } from './live-cli.js'
 
+/** 单段执行时限；对账也用它限定可归属后代的创建时间。 */
+export const segmentTimeoutMs = 30 * 60_000
+
 /** 每段使用固定Run快照，进程证据只写入当前段，不回写已结束的历史段。 */
 export const buildRunCliOptions = (input: {
   store: WorkspaceStore
@@ -23,7 +26,7 @@ export const buildRunCliOptions = (input: {
     ...runtime,
     cwd: run.workDirectory,
     signal: controller.signal,
-    timeoutMs: 30 * 60_000,
+    timeoutMs: segmentTimeoutMs,
     prompt:
       (run.continuation?.prompt ??
         executionPrompt(run) + runInputContext(store, run)) +

@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, lstatSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { z } from 'zod'
-import type { Run } from './business-contracts.js'
+import { runSchema, type Run } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { SkillStore } from './skill-store.js'
 import { skillStoragePath } from './skill-staging.js'
@@ -74,6 +74,28 @@ export const removeSharedRunSkills = (run: Run): void => {
     force: true,
   })
 }
+
+/** 清理发生在执行结果之后：失败只留下多余副本，返回错误码而不改变 Run 的结果。 */
+export const tryRemoveSharedRunSkills = (run: Run): string | undefined => {
+  try {
+    removeSharedRunSkills(run)
+    return undefined
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code ?? 'UNKNOWN'
+  }
+}
+
+/** 只记录错误码，不写入包含本机路径的原始消息；由调用方提供事务。 */
+export const recordSkillCleanupFailure = (
+  store: WorkspaceStore,
+  runId: string,
+  code: string,
+): void =>
+  store.event('run.activity', {
+    id: runId,
+    version: store.get('runs', runId, runSchema).version,
+    label: `skill_cleanup_failed:${code}`,
+  })
 
 export const runSkillContext = (run: Run): string => {
   if (!run.roleSnapshot.skills.length) return ''

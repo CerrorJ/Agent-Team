@@ -43,6 +43,13 @@ export const assertExecutionTransition = (
 export const isTerminalExecution = (state: ExecutionState): boolean =>
   transitions[state].length === 0
 
+/** 只有“待确认”的执行可以对账；其余状态各有正常的停止与重试入口。 */
+export const assertReconcilableExecution = (
+  processState: 'not_started' | 'active' | 'confirmed_ended' | 'uncertain',
+): void => {
+  if (processState !== 'uncertain') throw new Error('RUN_NOT_UNCERTAIN')
+}
+
 export const assertRetryableExecution = (input: {
   state: ExecutionState
   processState: 'not_started' | 'active' | 'confirmed_ended' | 'uncertain'
