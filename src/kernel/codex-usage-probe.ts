@@ -43,6 +43,10 @@ const requestCodex = (
   let initialized = false
   child.stdin.on('error', () => lines.close())
   lines.on('line', (line) => {
+    if (!child.stdin.writable) {
+      lines.close()
+      return
+    }
     const message = readCliJson(line)
     if (
       message.id === usageId ||

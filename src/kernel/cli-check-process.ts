@@ -115,14 +115,26 @@ class ProbeTracker implements CliProbeSession {
 
   readonly stop = (): Promise<boolean> => {
     if (this.ended) return Promise.resolve(true)
-    this.stopping ??= this.completeStop()
+    this.stopping ??= this.completeStop().finally(() => {
+      this.stopping = undefined
+    })
     return this.stopping
   }
 
   private async completeStop(): Promise<boolean> {
-    // 模型请求在握手后自行关闭输入。先等自然退出，避免 Windows 在 CLI 已退出时误判终止失败。
-    if (this.check === 'models' && !this.failure && (await this.waitForExit()))
+    if (
+      !this.interrupted &&
+      this.check === 'models' &&
+      (await this.drainModelProbe())
+    )
       return true
+    // 已退出的根 PID 不能再用于终止进程，尤其不能在下一次退出请求中误伤已重用的 PID。
+    if (this.child.exitCode != null || this.child.signalCode != null) {
+      const confirmed = await this.waitForExit()
+
+      this.finish(null, confirmed)
+      return confirmed
+    }
     this.interrupted = true
     this.failure ??= 'failed'
 
@@ -132,6 +144,12 @@ class ProbeTracker implements CliProbeSession {
 
     this.finish(null, confirmed)
     return confirmed
+  }
+
+  private drainModelProbe(): Promise<boolean> {
+    // 退出时不再等待模型目录回复。先关闭输入，让 CLI 自行收尾，再考虑终止整棵进程树。
+    if (this.child.stdin?.writable) this.child.stdin.end()
+    return this.waitForExit()
   }
 
   private async waitForExit(): Promise<boolean> {

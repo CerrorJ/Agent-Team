@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
-import type { Readable } from 'node:stream'
+import type { Readable, Writable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import { cliCheckResult } from '../src/kernel/cli-check-result.js'
 import { startCliProbe } from '../src/kernel/cli-check-process.js'
@@ -173,16 +173,18 @@ test('真实长进程超时、输出超限均终止本次树后确认，不用ro
   }
 })
 
-const fakeChild = () =>
+const fakeChild = (stdin: Writable | null = null) =>
   Object.assign(new EventEmitter(), {
     pid: 123456,
+    stdin,
     stdout: new PassThrough(),
     stderr: new PassThrough(),
-  }) as unknown as ChildProcessByStdio<null, Readable, Readable>
+  }) as unknown as ChildProcessByStdio<Writable | null, Readable, Readable>
 
 test('受控终止失败后即使root close也保留未知；检查防重、退出拒绝均不把它当业务Run', async () => {
   const child = fakeChild()
   let ended = 0
+  let attempts = 0
 
   const inspection = new CliInspection({
     cwd: process.cwd(),
@@ -192,6 +194,8 @@ test('受控终止失败后即使root close也保留未知；检查防重、退�
         timeoutMs: 10,
         spawn: () => child,
         terminate: async () => {
+          attempts++
+          Object.assign(child, { exitCode: 0 })
           child.emit('close', 0)
           return false
         },
@@ -215,7 +219,51 @@ test('受控终止失败后即使root close也保留未知；检查防重、退�
     () => inspection.inspect({ cli: 'codex', check: 'version' }),
     /CLI_CHECK_BUSY/,
   )
-  await assert.rejects(inspection.shutdown(), /STATE_UNCERTAIN/)
+  await assert.rejects(inspection.shutdown(), /CLI_CHECK_STOP_UNCERTAIN/)
+  assert.equal(attempts, 1, '再次退出不能用已结束进程的旧 PID 终止')
+})
+
+test('退出时关闭模型检查输入，无需等待目录回复或强制停止', async () => {
+  const stdin = new PassThrough()
+  const child = fakeChild(stdin)
+  stdin.once('finish', () => child.emit('close', 0))
+
+  const inspection = new CliInspection({
+    cwd: process.cwd(),
+    start: (input, options) =>
+      startCliProbe(input, {
+        ...options,
+        spawn: () => child,
+        terminate: () => {
+          assert.fail('应先关闭输入并等待模型检查自行结束')
+        },
+      }),
+  })
+
+  const result = inspection.inspect({ cli: 'codex', check: 'models' })
+  await inspection.shutdown()
+  assert.equal(stdin.writableEnded, true)
+  assert.equal((await result).processState, 'confirmed_ended')
+})
+
+test('未确认终止且仍持有活跃子进程时，重新退出可再次请求整树停止', async () => {
+  let attempts = 0
+
+  const inspection = new CliInspection({
+    cwd: process.cwd(),
+    start: (input, options) =>
+      startCliProbe(input, {
+        ...options,
+        spawn: () => fakeChild(),
+        terminate: async () => ++attempts > 1,
+      }),
+  })
+
+  const result = inspection.inspect({ cli: 'codex', check: 'sign-in' })
+  await assert.rejects(inspection.shutdown(), /CLI_CHECK_STOP_UNCERTAIN/)
+  assert.equal((await result).processState, 'uncertain')
+  await inspection.shutdown()
+  assert.equal(attempts, 2)
 })
 
 test('受控正常关闭释放同CLI检查槽位，退出后禁止新请求', async () => {
@@ -268,7 +316,7 @@ test('受控检查在途退出需等待本次树终止证明，不能先返回ke
     start: (input, options) =>
       startCliProbe(input, {
         ...options,
-        spawn: fakeChild,
+        spawn: () => fakeChild(),
         terminate: () => {
           stopReached = true
           return proof

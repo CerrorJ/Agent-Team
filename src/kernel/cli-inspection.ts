@@ -56,6 +56,7 @@ export class CliInspection {
       sessions.map((session) => session.stop()),
     )
 
-    if (confirmed.some((value) => !value)) throw new Error('STATE_UNCERTAIN')
+    if (confirmed.some((value) => !value))
+      throw new Error('CLI_CHECK_STOP_UNCERTAIN')
   }
 }
