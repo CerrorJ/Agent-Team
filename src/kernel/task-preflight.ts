@@ -41,16 +41,19 @@ export const inspectTaskPreflight = (
       code: 'CONFIGURATION_READY',
     })
     checks.push(workspaceCheck(plan.repository.workspaceMode))
+    // 观察到的目录身份只参与指纹，不改变已发布的预检结果结构。
+    const { observedDirectory: _observed, ...repository } = plan.repository
     const canStart = !checks.some((check) => check.state === 'blocked')
     return taskPreflightSchema.parse({
       ...base,
       canStart,
       configurationFingerprint: canStart ? plan.configurationFingerprint : null,
-      project: { ...plan.project, ...plan.repository },
+      project: { ...plan.project, ...repository },
       tasks: plan.configurations.map(configurationSummary),
       checks,
     })
   } catch (error) {
+    const { code } = publicError(error)
     return taskPreflightSchema.parse({
       ...base,
       canStart: false,
@@ -59,9 +62,11 @@ export const inspectTaskPreflight = (
       tasks: [],
       checks: [
         {
-          id: 'configuration',
+          id: code.startsWith('PROJECT_DIRECTORY_')
+            ? 'directory'
+            : 'configuration',
           state: 'blocked',
-          code: publicError(error).code,
+          code,
         },
       ],
     })

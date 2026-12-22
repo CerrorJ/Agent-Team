@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { projectSchema, type BusinessCommand } from './business-contracts.js'
+import {
+  projectSchema,
+  type BusinessCommand,
+  type Project,
+} from './business-contracts.js'
+import type { DirectoryIdentity } from './project-contracts.js'
 import { ProductStore } from './product-store.js'
 import { teamVersionSchema } from './product-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -24,6 +29,7 @@ export const registerProject = (input: {
     repositoryPath: string
     gitUrl: string
     gitAtRegistration: boolean
+    directoryIdentity: DirectoryIdentity
   }
 }): { id: string } => {
   const { store, command, inspected } = input
@@ -40,29 +46,48 @@ export const registerProject = (input: {
       repositoryPath: inspected.repositoryPath,
       gitUrl: inspected.gitUrl,
       gitAtRegistration: inspected.gitAtRegistration,
+      directoryIdentity: inspected.directoryIdentity,
       createdAt: new Date().toISOString(),
     }),
   )
   return { id }
 }
 
-/** 元数据更新采用 CAS；项目、事件、通知、幂等回执由调用方同一事务提交。 */
 export const configureProject = (
   store: WorkspaceStore,
   command: ConfigureCommand,
-): { id: string } => {
-  const project = store.get('projects', command.projectId, projectSchema)
+): { id: string } =>
+  replaceProject({
+    store,
+    projectId: command.projectId,
+    expectedVersion: command.expectedVersion,
+    changes: {
+      name: command.name,
+      goal: command.goal,
+      description: command.description,
+      defaultTeamId: command.defaultTeamId,
+    },
+    event: 'project.configured',
+    validate: () => assertTeam(store, command.defaultTeamId),
+  })
 
-  if (project.version !== command.expectedVersion)
-    throw new Error('VERSION_CONFLICT')
-  assertTeam(store, command.defaultTeamId)
+/** 项目更新统一采用 CAS；项目、事件、通知、幂等回执由调用方同一事务提交。 */
+export const replaceProject = (input: {
+  store: WorkspaceStore
+  projectId: string
+  expectedVersion: number
+  changes: Partial<Project>
+  event: string
+  validate?: () => void
+}): { id: string } => {
+  const { store, expectedVersion } = input
+  const project = store.get('projects', input.projectId, projectSchema)
+  if (project.version !== expectedVersion) throw new Error('VERSION_CONFLICT')
+  input.validate?.()
 
   const updated = projectSchema.parse({
     ...project,
-    name: command.name,
-    goal: command.goal,
-    description: command.description,
-    defaultTeamId: command.defaultTeamId,
+    ...input.changes,
     version: project.version + 1,
   })
 
@@ -70,9 +95,9 @@ export const configureProject = (
     .prepare(
       "UPDATE projects SET data=? WHERE id=? AND json_extract(data,'$.version')=?",
     )
-    .run(JSON.stringify(updated), project.id, command.expectedVersion)
+    .run(JSON.stringify(updated), project.id, expectedVersion)
 
   if (result.changes !== 1) throw new Error('VERSION_CONFLICT')
-  store.event('project.configured', updated)
+  store.event(input.event, updated)
   return { id: project.id }
 }
