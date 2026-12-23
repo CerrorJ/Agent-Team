@@ -95,6 +95,28 @@ test('搜索只返回可安装的公共仓库条目，并说明略去的数量',
   })
 })
 
+test('省略关键词时读取实时热门榜，过短的关键词不发出请求', async () => {
+  const requests: string[] = []
+
+  const search = {
+    skills: [{ source: 'example/skills', skillId: 'test-skill', installs: 12 }],
+    total: 9000,
+    hasMore: true,
+  }
+
+  await withKernel(discoveryFetch({ requests, search }), async ({ kernel }) => {
+    const popular = await request(kernel, 'workspace.skillSearch', {})
+    assert.ok(popular.status !== 'rejected')
+    assert.deepEqual(skillSearchResultSchema.parse(popular.result), {
+      skills: [{ repository, name: 'test-skill', installs: 12 }],
+      omitted: 0,
+    })
+    const short = await request(kernel, 'workspace.skillSearch', { query: 'a' })
+    assert.equal(short.status, 'rejected')
+    assert.deepEqual(requests, ['https://skills.sh/api/skills/all-time/0'])
+  })
+})
+
 test('目录返回无法识别的内容时报告失败，不当作没有结果', async () => {
   await withKernel(
     discoveryFetch({ requests: [], search: { error: 'changed' } }),

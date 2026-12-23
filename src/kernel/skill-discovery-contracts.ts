@@ -11,8 +11,9 @@ const skillSlugSchema = z
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 
+/** 省略关键词时返回当前热门榜，客户端不需要自带目录。 */
 export const skillSearchInputSchema = z
-  .object({ query: z.string().trim().min(2).max(100) })
+  .object({ query: z.string().trim().min(2).max(100).optional() })
   .strict()
 
 export const skillListingSchema = z

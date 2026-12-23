@@ -13,6 +13,7 @@ import {
 } from './skill-discovery-contracts.js'
 
 const searchLimit = 100
+const listingLimit = 200
 
 const searchResponseSchema = z.object({
   skills: z
@@ -40,19 +41,14 @@ export class SkillDiscovery {
   ) {}
 
   async search({ query }: SkillSearchInput): Promise<SkillSearchResult> {
-    const parameters = new URLSearchParams({
-      q: query,
-      limit: String(searchLimit),
-    })
-
     const bytes = await downloadBytes({
       ...this.options,
-      url: `https://skills.sh/api/search?${parameters.toString()}`,
+      url: query ? searchUrl(query) : popularUrl,
       limit: 1_000_000,
     })
 
     const found = parseSearch(bytes.toString('utf8'))
-    const skills = found.flatMap(readListing).slice(0, searchLimit)
+    const skills = found.flatMap(readListing).slice(0, listingLimit)
     return { skills, omitted: found.length - skills.length }
   }
 
@@ -78,6 +74,17 @@ export class SkillDiscovery {
     if (!match?.[1]) throw new Error('SKILL_SOURCE_INVALID')
     return match[1]
   }
+}
+
+const popularUrl = 'https://skills.sh/api/skills/all-time/0'
+
+const searchUrl = (query: string) => {
+  const parameters = new URLSearchParams({
+    q: query,
+    limit: String(searchLimit),
+  })
+
+  return `https://skills.sh/api/search?${parameters.toString()}`
 }
 
 const parseSearch = (text: string) => {
