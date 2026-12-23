@@ -53,7 +53,7 @@ export const pauseForSchedule = (
       store,
       run,
       session,
-      prompt: `定时任务请求的处理结果：\n${notice}\n请据此继续；没有其他要处理的，就如实答复用户。`,
+      prompt: `定时任务请求的处理结果：\n${notice}\n请据此继续；没有其他要处理的，就如实答复用户。ID 只用于后续操作，答复里不必写出。`,
     })
 
   try {
