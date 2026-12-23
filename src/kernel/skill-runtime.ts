@@ -3,10 +3,15 @@ import { SkillStore } from './skill-store.js'
 import { skillImportSchema, type SkillImport } from './skill-contracts.js'
 import { stageSkill, activateSkillFiles } from './skill-staging.js'
 import type { SkillFetch } from './skill-download.js'
+import { SkillDiscovery } from './skill-discovery.js'
+import { SkillTrees } from './skill-trees.js'
 
 /** 异步副作用由内核持有；退出取消网络并等待收尾，恢复只重做未完成下载或核对安装意图。 */
 export class SkillRuntime {
   private readonly skills: SkillStore
+  private readonly fetcher: SkillFetch
+  private readonly trees: SkillTrees
+  readonly discovery: SkillDiscovery
   private readonly controller = new AbortController()
   private active: Promise<void> | undefined
   private closing = false
@@ -19,6 +24,10 @@ export class SkillRuntime {
     },
   ) {
     this.skills = new SkillStore(options.store)
+    this.fetcher = options.fetcher ?? fetch
+    const network = { fetcher: this.fetcher, signal: this.controller.signal }
+    this.trees = new SkillTrees(network)
+    this.discovery = new SkillDiscovery({ ...network, trees: this.trees })
     options.store.transaction(() => {
       for (const item of this.skills.list('skill_imports', skillImportSchema)) {
         if (item.state === 'fetching') this.change(item, { state: 'queued' })
@@ -85,7 +94,8 @@ export class SkillRuntime {
       dataDirectory: this.options.dataDirectory,
       item,
       signal: this.controller.signal,
-      fetcher: this.options.fetcher ?? fetch,
+      fetcher: this.fetcher,
+      trees: this.trees,
     })
 
     this.controller.signal.throwIfAborted()

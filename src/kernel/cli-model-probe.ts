@@ -1,6 +1,10 @@
 import type { Writable } from 'node:stream'
 import { spawnCli } from '../cli/spawn-cli.js'
 import { readCliJson } from './codex-usage-probe.js'
+import {
+  modelEffortSchema,
+  type CliCheckResult,
+} from './cli-check-contracts.js'
 
 const requestId = 'linepin-model-catalog'
 
@@ -38,11 +42,11 @@ export const requestClaudeModels = (stdin: Writable): void => {
   )
 }
 
-type Catalog = { id: string; name: string }[]
+type CatalogModel = NonNullable<CliCheckResult['models']>[number]
 export const readCliModels = (
   cli: 'codex' | 'claude',
   output: string,
-): Catalog => {
+): CatalogModel[] => {
   const lines = output.split(/\r?\n/).map(readCliJson)
 
   const payload =
@@ -51,29 +55,89 @@ export const readCliModels = (
       : claudeModels(lines)
 
   if (!Array.isArray(payload)) return []
-  const catalog = new Map<string, string>()
-  for (const entry of payload) {
+
+  const entries = payload.map(asRecord).filter((entry) => entry !== undefined)
+
+  const catalog = new Map<string, CatalogModel>()
+  for (const entry of entries) {
     const model = readModel(cli, entry)
-    if (model) catalog.set(model.id, model.name)
+    if (model) catalog.set(model.id, model)
   }
-  return [...catalog].slice(0, 64).map(([id, name]) => ({ id, name }))
+  const models = [...catalog.values()].slice(0, 64)
+  const defaultId = defaultModel(cli, entries)
+  return models.map((model) =>
+    model.id === defaultId ? { ...model, isDefault: true as const } : model,
+  )
 }
 
-const readModel = (cli: 'codex' | 'claude', entry: unknown) => {
-  const item = asRecord(entry)
-  if (!item || item.hidden === true) return
-  const id = cli === 'claude' ? item.value : item.model
-  if (
-    typeof id !== 'string' ||
-    id === 'default' ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9_./:@-]{0,199}$/.test(id)
-  )
-    return
+const readModel = (
+  cli: 'codex' | 'claude',
+  item: Record<string, unknown>,
+): CatalogModel | undefined => {
+  if (item.hidden === true) return
+  const id = modelId(cli, item)
+  if (!id || id === 'default') return
 
   const label =
     typeof item.displayName === 'string' ? item.displayName.trim() : ''
 
-  return { id, name: validLabel(label) ? label : id.slice(0, 150) }
+  const efforts = cli === 'claude' ? claudeEfforts(item) : codexEfforts(item)
+  return {
+    id,
+    name: validLabel(label) ? label : id.slice(0, 150),
+    ...(efforts ? { efforts } : {}),
+  }
+}
+
+const modelId = (cli: 'codex' | 'claude', item: Record<string, unknown>) => {
+  const id = cli === 'claude' ? item.value : item.model
+  return typeof id === 'string' &&
+    /^[a-zA-Z0-9][a-zA-Z0-9_./:@-]{0,199}$/.test(id)
+    ? id
+    : undefined
+}
+
+/** Claude 单列一项 default，用它实际指向的模型对应到列表中的同一项。 */
+const defaultModel = (
+  cli: 'codex' | 'claude',
+  entries: Record<string, unknown>[],
+): string | undefined => {
+  if (cli === 'codex') {
+    const entry = entries.find((item) => item.isDefault === true)
+    return entry && modelId(cli, entry)
+  }
+
+  const target = entries.find((item) => item.value === 'default')?.resolvedModel
+  if (typeof target !== 'string') return undefined
+
+  const entry = entries.find(
+    (item) => item.value !== 'default' && item.resolvedModel === target,
+  )
+
+  return entry && modelId(cli, entry)
+}
+
+const claudeEfforts = (item: Record<string, unknown>) =>
+  item.supportsEffort === false ? [] : effortList(item.supportedEffortLevels)
+
+const codexEfforts = (item: Record<string, unknown>) =>
+  Array.isArray(item.supportedReasoningEfforts)
+    ? effortList(
+        item.supportedReasoningEfforts.map(
+          (entry) => asRecord(entry)?.reasoningEffort,
+        ),
+      )
+    : undefined
+
+const effortList = (value: unknown): string[] | undefined => {
+  if (!Array.isArray(value)) return undefined
+
+  const efforts = value.flatMap((entry) => {
+    const effort = modelEffortSchema.safeParse(entry)
+    return effort.success ? [effort.data] : []
+  })
+
+  return [...new Set(efforts)].slice(0, 12)
 }
 
 const validLabel = (value: string) =>

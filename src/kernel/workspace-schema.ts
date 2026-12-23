@@ -103,6 +103,8 @@ const migrations: readonly SchemaMigration[] = [
   { version: 16, apply: initializeScheduleSchema },
   // v17 扩展 Run、任务、人工请求与定时任务 JSON（应用工具、上下文整理、历史会话、产品方案）。
   contractGate(17),
+  // v18 推理强度不再限于固定清单；旧内核会拒绝 CLI 新公布的档位。
+  contractGate(18),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

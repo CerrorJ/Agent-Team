@@ -28,6 +28,7 @@ import { expireHumanRequests } from './human-expiration.js'
 import { FeishuStore } from './feishu-store.js'
 import { SkillStore, type SkillCommand } from './skill-store.js'
 import { SkillRuntime } from './skill-runtime.js'
+import type { SkillDiscovery } from './skill-discovery.js'
 import type { SkillFetch } from './skill-download.js'
 import { updateTaskRunInput } from './task-run-input.js'
 import { archiveTask } from './task-archive.js'
@@ -146,6 +147,13 @@ export class WorkspaceService {
   cliSessions(query: CliSessionsInput): Promise<CliSessions> {
     const { store, sessions = nativeCliSessions } = this.options
     return listHistorySessions({ store, sessions, query })
+  }
+
+  /** 查询公开技能目录会访问外网，静默或退出期间不受理；结果不写入工作台。 */
+  skillDiscovery(): SkillDiscovery {
+    this.assertWritable()
+    if (!this.skills) throw new Error('KERNEL_SILENT')
+    return this.skills.discovery
   }
 
   health(): KernelHealth {

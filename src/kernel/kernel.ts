@@ -25,7 +25,7 @@ import { FeishuRestoreStore } from './feishu-restore-store.js'
 import type { FeishuRestoreInput } from './feishu-restore-contracts.js'
 import { allowedWhileSilent } from './silent-mode.js'
 import { createHandshake } from './kernel-handshake.js'
-import { scanLocalSkills } from './local-skills.js'
+import { isSkillRequest, querySkills } from './skill-queries.js'
 import {
   WorkspaceMaintenance,
   isMaintenanceRequest,
@@ -172,7 +172,7 @@ export class EmbeddedKernel {
       return readRunPreview(this.store, request.id)
     if (request.method === 'workspace.taskTimeline')
       return taskTimelinePage(this.store, request.input)
-    if (request.method === 'workspace.localSkills') return scanLocalSkills()
+    if (isSkillRequest(request)) return querySkills(this.service, request)
     if (request.method === 'workspace.project.inspect')
       return inspectProject(this.store, request.input.projectId)
     if (request.method === 'kernel.cliCheck')

@@ -34,6 +34,8 @@ const capabilities = [
   'role-feishu-routing',
   'project-feishu-topics',
   'skills',
+  'skill-discovery',
+  'model-efforts',
   'workspace-backup',
   'environment-diagnostics',
   'cli-checks',

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { cliUsageSchema } from './live-cli-contracts.js'
 
+export const modelEffortSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
+
 /** 仅允许内置的只读命令；渠道不能提交命令参数、环境变量、路径或登录凭据。 */
 export const cliCheckInputSchema = z
   .object({
@@ -47,6 +49,9 @@ export const cliCheckResultSchema = z
           .object({
             id: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_./:@-]{0,199}$/),
             name: z.string().trim().min(1).max(150),
+            /** 缺省表示 CLI 没有说明；空数组表示该模型不能调整强度。 */
+            efforts: z.array(modelEffortSchema).max(12).optional(),
+            isDefault: z.literal(true).optional(),
           })
           .strict(),
       )

@@ -11,11 +11,11 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { SkillImport, SkillPackage } from './skill-contracts.js'
 import {
-  downloadSkillTree,
   selectSkillFiles,
   downloadSkillBlob,
   type SkillFetch,
 } from './skill-download.js'
+import type { SkillTrees } from './skill-trees.js'
 import { ownedSkillPath } from './skill-paths.js'
 import { readSkillMetadata } from './skill-metadata.js'
 import {
@@ -47,17 +47,14 @@ export const stageSkill = async (input: {
   item: SkillImport
   signal: AbortSignal
   fetcher: SkillFetch
+  trees: SkillTrees
 }): Promise<SkillPackage> => {
   const { item, dataDirectory } = input
   const root = skillStoragePath(dataDirectory, item.id, 'staging')
   if (existsSync(root)) rmSync(root, { recursive: true, force: true })
   mkdirSync(root, { recursive: true, mode: 0o700 })
 
-  const tree = await downloadSkillTree({
-    source: item.source,
-    signal: input.signal,
-    fetcher: input.fetcher,
-  })
+  const tree = await input.trees.load(item.source)
 
   const files = selectSkillFiles({
     tree,

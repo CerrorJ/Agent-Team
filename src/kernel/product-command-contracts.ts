@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { cliIdSchema, requirementMetadataFields } from './product-contracts.js'
+import {
+  cliIdSchema,
+  reasoningEffortSchema,
+  requirementMetadataFields,
+} from './product-contracts.js'
 
 const id = z.string().uuid()
 const expectedVersion = z.number().int().nonnegative()
@@ -25,7 +29,7 @@ export const productCommandSchemas = [
         .string()
         .regex(/^model-[a-f0-9-]{36}$/)
         .nullable(),
-      reasoningEffort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']),
+      reasoningEffort: reasoningEffortSchema,
     })
     .strict(),
   z

@@ -90,12 +90,19 @@ test('SKILL YAML按规范读取多行描述，拒绝重复字段、别名与目�
     )['disable-model-invocation'],
     true,
   )
+  assert.equal(
+    parse(
+      'name: test-skill\ndescription: hello\nversion: 1.2\ntags: [a, b]\nmetadata:\n  nested:\n    a: 1',
+    ).name,
+    'test-skill',
+  )
   for (const body of [
     'name: other\ndescription: test',
     'name: test-skill\nname: test-skill\ndescription: test',
     'name: test-skill\ndescription: &text test\nlicense: *text',
     'name: test--skill\ndescription: test',
     'name: test-skill\ndescription: test\nunknown: unsafe',
+    'name: test-skill\ndescription: test\nhooks:\n  Stop: []',
   ])
     assert.throws(() => parse(body), /SKILL_METADATA_INVALID/)
 })
@@ -122,14 +129,33 @@ test('公共来源边界拒绝截断树、symlink/submodule、缺许可证与数
     /SKILL_SOURCE_INVALID/,
   )
   for (const mode of ['120000', '160000']) {
-    await assert.rejects(
+    // 仓库别处的链接不影响安装；链接一旦落在技能目录内就拒绝。
+    const entry = { type: 'blob', sha: 'a'.repeat(40), size: 1 }
+
+    const tree = (linked: string) =>
       downloadSkillTree({
         source,
         signal,
         fetcher: fakeTree([
-          { path: 'a', mode, type: 'blob', sha: 'a'.repeat(40), size: 1 },
+          { ...entry, path: 'LICENSE', mode: '100644' },
+          { ...entry, path: 'skills/test-skill/SKILL.md', mode: '100644' },
+          { ...entry, path: linked, mode },
         ]),
-      }),
+      })
+
+    const selection = {
+      directory: 'skills/test-skill',
+      licensePath: 'LICENSE',
+    }
+
+    assert.equal(
+      selectSkillFiles({ ...selection, tree: await tree('AGENTS.md') }).length,
+      2,
+    )
+
+    const linkedTree = await tree('skills/test-skill/linked')
+    assert.throws(
+      () => selectSkillFiles({ ...selection, tree: linkedTree }),
       /SKILL_SOURCE_INVALID/,
     )
   }
