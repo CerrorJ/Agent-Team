@@ -12,7 +12,7 @@ export interface ControlledClaudePolicy {
   permission: 'read-only' | 'workspace-write'
   humanRequests?: boolean
   teamDispatch?: boolean
-  requestTools?: readonly RunTool[]
+  requestTools?: readonly RunTool[] | undefined
 }
 
 const outputInstructions = (policy: ControlledClaudePolicy): string =>
