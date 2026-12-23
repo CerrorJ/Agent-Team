@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict'
-import { localKernelFixture, waitForRun } from './local-kernel-fixture.js'
-import { fulfillTrial } from './role-trial-fixture.js'
+import { localKernelFixture } from './local-kernel-fixture.js'
 import type { CliExecutionPort } from '../../src/kernel/run-execution.js'
 import type { BusinessCommand } from '../../src/kernel/business-contracts.js'
 
 export const teamFixture = async (execute: CliExecutionPort) => {
-  const fixture = await localKernelFixture(
-    async (options) => fulfillTrial(options) ?? execute(options),
-  )
+  const fixture = await localKernelFixture(execute)
 
   const roleId = await enableTestRole(fixture, '开发者')
 
@@ -34,27 +31,6 @@ export const enableTestRole = async (
     cli: 'codex',
     model: '',
     permission: 'workspace-write',
-  })
-
-  const trial = await fixture.command({
-    type: 'role.trial',
-    projectId: fixture.projectId,
-    roleId,
-    expectedRoleVersion: 1,
-  })
-
-  assert.equal((await waitForRun(fixture.kernel, trial)).status, 'succeeded')
-
-  const readiness = (await fixture.snapshot()).roleReadiness.find(
-    (item) => item.roleId === roleId,
-  )!
-
-  await fixture.command({
-    type: 'role.setEnabled',
-    roleId,
-    expectedRoleVersion: 1,
-    expectedReadinessVersion: readiness.version,
-    enabled: true,
   })
 
   return roleId

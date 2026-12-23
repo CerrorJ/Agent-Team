@@ -7,8 +7,8 @@ import {
   businessCommandSchema,
   type BusinessCommand,
 } from '../src/kernel/business-contracts.js'
-import { captureTaskConfiguration } from '../src/kernel/run-snapshots.js'
-import { executionPrompt } from '../src/kernel/role-trial-files.js'
+import { captureBusinessConfiguration } from '../src/kernel/run-snapshots.js'
+import { executionPrompt } from '../src/kernel/run-prompt.js'
 import { ProductStore } from '../src/kernel/product-store.js'
 
 test('项目 CAS、明确清空与重放，旧 Run 和任务不被配置更新改写', async () => {
@@ -36,7 +36,7 @@ test('项目 CAS、明确清空与重放，旧 Run 和任务不被配置更新�
     const key = randomUUID()
     command(input, key)
     command(input, key)
-    const captured = captureTaskConfiguration(store, task, run.id)
+    const captured = captureBusinessConfiguration(store, task)
 
     // 仅构造受控终态历史记录，不以它声称 CLI 实际执行成功。
     const history = {
@@ -56,8 +56,7 @@ test('项目 CAS、明确清空与重放，旧 Run 和任务不被配置更新�
     assert.equal(database.prepare('SELECT data FROM runs').get()?.data, raw)
     assert.equal(executionPrompt(store.snapshot().runs[0]!), prompt)
     assert.equal(
-      captureTaskConfiguration(store, task, randomUUID()).projectContextSnapshot
-        .goal,
+      captureBusinessConfiguration(store, task).projectContextSnapshot.goal,
       '目标 B',
     )
     assert.deepEqual(store.snapshot().tasks, [task])
@@ -76,13 +75,6 @@ test('项目 CAS、明确清空与重放，旧 Run 和任务不被配置更新�
     assert.equal(
       executionPrompt(run),
       executionPrompt({ ...run, projectContextSnapshot: undefined }),
-    )
-    assert.equal(
-      executionPrompt({
-        ...history,
-        trial: { challenge: 'check', inputFile: 'trial.txt', outputFile: null },
-      }).includes('目标 A'),
-      false,
     )
   } finally {
     await service.shutdown()

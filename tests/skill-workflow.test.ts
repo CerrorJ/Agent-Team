@@ -24,15 +24,6 @@ import type { CliExecutionPort } from '../src/kernel/run-execution.js'
 import type { SkillFetch } from '../src/kernel/skill-download.js'
 
 const fakeCli: CliExecutionPort = async (options) => {
-  const trial = /weftpilot-trial-[a-f0-9-]+\.input\.txt/.exec(
-    options.prompt,
-  )?.[0]
-
-  if (trial)
-    return {
-      answer: readFileSync(join(options.cwd, trial), 'utf8'),
-      sessionId: 'fixture',
-    }
   assert.match(options.prompt, /本次角色的固定技能清单/)
   writeFileSync(join(options.cwd, 'result.txt'), 'actual fixture delivery\n')
   return { answer: 'finished', sessionId: 'fixture' }
@@ -163,30 +154,6 @@ test('技能预览不自动安装；原子激活、固定角色/Run、卸载保�
       model: '',
       permission: 'read-only',
       skills: [{ id: skill.id, digest: skill.digest }],
-    })
-
-    const trialId = await fixture.command({
-      type: 'role.trial',
-      roleId,
-      expectedRoleVersion: 1,
-      projectId: fixture.projectId,
-    })
-
-    assert.equal(
-      (await waitForRun(fixture.kernel, trialId)).status,
-      'succeeded',
-    )
-
-    const state = (await fixture.snapshot()).roleReadiness.find(
-      (item) => item.roleId === roleId,
-    )!
-
-    await fixture.command({
-      type: 'role.setEnabled',
-      roleId,
-      expectedRoleVersion: 1,
-      expectedReadinessVersion: state.version,
-      enabled: true,
     })
 
     const taskId = await fixture.command({

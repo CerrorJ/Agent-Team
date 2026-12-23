@@ -98,3 +98,29 @@ test('Claude传输schema使用根对象、兼容子集；完整长度限制仍�
     },
   )
 })
+
+test('只有主理人的 Claude 执行能输出派活，成员提交同样内容按无效结果处理', () => {
+  const request = { target: 'dev', objective: '目标', instruction: '要求' }
+  const output = { outcome: { kind: 'dispatch', request } }
+  const lead = parseStructuredHumanOutput(output, true)
+  assert.equal(lead.type, 'result')
+  assert.deepEqual(lead.type === 'result' && lead.teamDispatch, request)
+  assert.equal(parseStructuredHumanOutput(output).type, 'error')
+  assert.match(humanOutputJsonSchema(true), /expectedOutput/)
+  assert.doesNotMatch(humanOutputJsonSchema(), /expectedOutput/)
+
+  const args = new ClaudeAdapter({
+    permission: 'workspace-write',
+    humanRequests: true,
+    teamDispatch: true,
+  }).buildArgs('测试', 'stdin')
+
+  assert.equal(
+    args[args.indexOf('--json-schema') + 1],
+    humanOutputJsonSchema(true),
+  )
+  assert.match(
+    args[args.indexOf('--append-system-prompt') + 1]!,
+    /kind=dispatch|"kind":"dispatch"/,
+  )
+})

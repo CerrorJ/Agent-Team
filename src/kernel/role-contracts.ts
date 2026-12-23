@@ -14,12 +14,15 @@ export const roleConfigurationFields = {
   inputRequirements: z.string().trim().max(20_000).optional(),
   deliveryRequirements: z.string().trim().max(20_000).optional(),
   maxConcurrency: z.number().int().min(1).max(2).optional(),
+  /** 同组成员可互相接替；缺省表示单独成组。 */
+  group: z.string().trim().max(40).optional(),
 }
 export const roleReadinessSchema = z
   .object({
     roleId: id,
     roleVersion: z.number().int().positive(),
     version: z.number().int().nonnegative(),
+    // draft 与 trial_running 只出现在升级前的记录里，读取时按可用处理。
     state: z.enum(['draft', 'trial_running', 'ready', 'disabled']),
     enabled: z.boolean(),
     latestTrialRunId: id.nullable(),
@@ -55,14 +58,6 @@ export const roleCommandSchemas = [
     .object({
       type: z.literal('role.ensureBuiltin'),
       cli: z.enum(['codex', 'claude']),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal('role.trial'),
-      roleId: id,
-      expectedRoleVersion: z.number().int().positive(),
-      projectId: id,
     })
     .strict(),
   z

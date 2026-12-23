@@ -63,7 +63,7 @@ test('角色渠道配置省略继承/null清除/相同配置复用身份，历�
     store.transaction(() =>
       store.addRun({
         ...run,
-        roleSnapshot: first,
+        roleSnapshot: { ...first, cli: 'codex' },
         status: 'stopped',
         processState: 'confirmed_ended',
       }),

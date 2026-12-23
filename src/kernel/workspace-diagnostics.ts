@@ -66,13 +66,6 @@ const workspaceChecks = (snapshot: WorkspaceSnapshot): DiagnosticCheck[] => {
       code: 'PROJECT_DIRECTORIES',
       count: missingProjects.length,
     },
-    {
-      id: 'trials',
-      state: 'unchecked',
-      code: 'ROLE_TRIAL_REQUIRED',
-      count: snapshot.roleReadiness.filter((role) => role.state === 'ready')
-        .length,
-    },
   ]
 }
 

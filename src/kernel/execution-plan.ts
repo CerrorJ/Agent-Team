@@ -13,6 +13,7 @@ import {
 } from './execution-eligibility.js'
 import { captureBusinessConfiguration } from './run-snapshots.js'
 import { retryFeedback } from './run-feedback.js'
+import { resumableRun } from './conversation-resume.js'
 import { inspectExecutionWorkspace } from './run-workspace.js'
 
 type RepositoryState = ReturnType<typeof inspectExecutionWorkspace>
@@ -47,7 +48,15 @@ export const executionPlan = (
       : [taskForStart(store, command)]
 
   const project = store.get('projects', tasks[0]!.projectId, projectSchema)
-  const repository = inspectedRepository ?? inspectExecutionWorkspace(project)
+
+  // 团队启动一次建立多个子任务，没有可续接的单一来源。
+  const source =
+    command.type === 'team.start' ? undefined : resumableRun(store, tasks[0]!)
+
+  const repository =
+    inspectedRepository ??
+    inspectExecutionWorkspace(project, source?.baselineCommit)
+
   const { baselineCommit } = repository
   const runs = store.list('runs', runSchema)
 
@@ -63,18 +72,11 @@ export const executionPlan = (
     }
   })
 
-  const intent =
-    command.type === 'run.retry'
-      ? {
-          type: command.type,
-          id: command.runId,
-          expectedVersion: command.expectedVersion,
-        }
-      : {
-          type: command.type,
-          id: command.taskId,
-          expectedVersion: command.expectedVersion,
-        }
+  const intent = {
+    type: command.type,
+    id: command.type === 'run.retry' ? command.runId : command.taskId,
+    expectedVersion: command.expectedVersion,
+  }
 
   const configurationFingerprint = createHash('sha256')
     .update(JSON.stringify({ intent, project, repository, configurations }))
@@ -83,6 +85,12 @@ export const executionPlan = (
   return {
     project,
     repository,
+    resumed: source !== undefined,
+    /** 新对话的隔离目录尚未建立，不会与任何执行冲突。 */
+    workDirectory:
+      repository.workspaceMode === 'shared'
+        ? project.repositoryPath
+        : source?.workDirectory,
     baselineCommit,
     configurations,
     configurationFingerprint,

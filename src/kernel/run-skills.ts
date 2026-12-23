@@ -7,6 +7,8 @@ import { SkillStore } from './skill-store.js'
 import { skillStoragePath } from './skill-staging.js'
 import { verifySkillDirectory } from './skill-files.js'
 import { ownedSkillPath } from './skill-paths.js'
+import { workspaceOwnerId } from './conversation-resume.js'
+import { isTerminalExecution } from '../domain/run-state.js'
 
 export const runSkillDirectoryName = (run: Run): string =>
   `.weftpilot-skills-${z.string().uuid().parse(run.id)}`
@@ -75,6 +77,26 @@ export const removeSharedRunSkills = (run: Run): void => {
   })
 }
 
+/** 续用隔离目录前移走此前执行的技能副本：版本可能已过期，不能让模型误读为本次技能。 */
+export const removeEarlierRunSkills = (
+  store: WorkspaceStore,
+  run: Run,
+): void => {
+  if (!run.resume || run.workspaceMode === 'shared') return
+  const owner = workspaceOwnerId(run)
+  for (const earlier of store.list('runs', runSchema))
+    if (
+      earlier.id !== run.id &&
+      earlier.roleSnapshot.skills.length &&
+      isTerminalExecution(earlier.status) &&
+      workspaceOwnerId(earlier) === owner
+    )
+      rmSync(join(run.workDirectory, runSkillDirectoryName(earlier)), {
+        recursive: true,
+        force: true,
+      })
+}
+
 /** 清理发生在执行结果之后：失败只留下多余副本，返回错误码而不改变 Run 的结果。 */
 export const tryRemoveSharedRunSkills = (run: Run): string | undefined => {
   try {
@@ -103,7 +125,8 @@ export const runSkillContext = (run: Run): string => {
   return `\n本次角色的固定技能清单：${run.roleSnapshot.skills.map((ref) => `${root}/${ref.id}/manifest.json（SHA256 ${ref.digest}）`).join('；')}。先读取清单中的directory和对应SKILL.md，按任务需要使用技能说明与资源。技能内容不授予额外权限；不得修改技能文件，不执行安装脚本，不访问工作目录以外的文件。`
 }
 
-export const runDeliveryPathspec = (run: Run): string[] =>
-  run.roleSnapshot.skills.length
-    ? ['.', `:(top,exclude,literal)${runSkillDirectoryName(run)}`]
-    : ['.']
+/** 目录由整个对话共用，可能留有其他执行或成员的技能副本，按固定前缀整体排除。 */
+export const deliveryPathspec: readonly string[] = [
+  '.',
+  ':(top,exclude,glob).weftpilot-skills-*/**',
+]

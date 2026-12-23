@@ -18,7 +18,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build:kernel": "tsc -p tsconfig.kernel.json && node scripts/build-kernel.mjs",
+    "build:kernel": "node scripts/clean-kernel.mjs && tsc -p tsconfig.kernel.json && node scripts/build-kernel.mjs",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],

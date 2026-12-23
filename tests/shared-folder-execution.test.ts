@@ -12,7 +12,6 @@ import { join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ownedTempDirectory } from './helpers/owned-temp-directory.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import {
   issueCommand,
   readSnapshot,
@@ -33,36 +32,7 @@ const preflight = async (kernel: EmbeddedKernel, taskId: string) => {
   return taskPreflightSchema.parse(response.result)
 }
 
-const enableRole = async (
-  kernel: EmbeddedKernel,
-  roleId: string,
-  projectId: string,
-) => {
-  await issueCommand(kernel, {
-    type: 'role.trial',
-    roleId,
-    expectedRoleVersion: 1,
-    projectId,
-  })
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const state = (await readSnapshot(kernel)).roleReadiness.find(
-      (item) => item.roleId === roleId,
-    )
-
-    if (state?.state === 'ready')
-      return issueCommand(kernel, {
-        type: 'role.setEnabled',
-        roleId,
-        expectedRoleVersion: 1,
-        expectedReadinessVersion: state.version,
-        enabled: true,
-      })
-    await delay(20)
-  }
-  assert.fail('试运行未通过')
-}
-
-test('普通文件夹项目沿用原始 Agent-Team 方式直接在项目目录执行，试运行不写入用户目录', async () => {
+test('普通文件夹项目沿用原始 Agent-Team 方式直接在项目目录执行', async () => {
   const temporary = ownedTempDirectory('linepin-shared-folder-')
   const folder = join(temporary.directory, 'notes')
   const dataDirectory = join(temporary.directory, 'data')
@@ -75,8 +45,6 @@ test('普通文件夹项目沿用原始 Agent-Team 方式直接在项目目录�
     sourceCommit: 'a'.repeat(40),
     execute: async ({ cwd, prompt }) => {
       directories.push(cwd)
-      const trial = fulfillTrial({ cwd, prompt })
-      if (trial) return trial
       writeFileSync(join(cwd, 'result.md'), '执行结果')
       return { answer: '已在项目目录写入 result.md' }
     },
@@ -99,16 +67,6 @@ test('普通文件夹项目沿用原始 Agent-Team 方式直接在项目目录�
       model: '',
       permission: 'workspace-write',
     })
-
-    await enableRole(kernel, roleId, projectId)
-    const trialDirectory = directories[0]!
-    assert.equal(
-      relative(join(dataDirectory, 'worktrees'), trialDirectory).startsWith(
-        '..',
-      ),
-      false,
-    )
-    assert.deepEqual(readdirSync(folder), ['existing.md'])
 
     const taskId = await issueCommand(kernel, {
       type: 'task.create',

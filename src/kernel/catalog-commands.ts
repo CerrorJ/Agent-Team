@@ -12,10 +12,11 @@ import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import { SkillStore } from './skill-store.js'
+import { resolveTaskEngine } from './task-engine.js'
 import { resolveRoleConfiguration } from './role-configuration.js'
 import { copyRole } from './role-copy.js'
 import { assertNotBuiltin } from './builtin-roles.js'
-import { assertNotArchived, assertRoleIdNotArchived } from './role-archive.js'
+import { assertNotArchived } from './role-archive.js'
 import { resolveRoleFeishu } from './role-feishu-binding.js'
 import {
   modelProfileSchema,
@@ -81,7 +82,7 @@ const saveRole = (
     version: command.expectedVersion + 1,
     name: command.name,
     responsibility: command.responsibility,
-    cli: command.cli,
+    ...(command.cli ? { cli: command.cli } : {}),
     model: profile?.model ?? command.model,
     modelProfileSnapshot: profile,
     permission: command.permission,
@@ -90,7 +91,7 @@ const saveRole = (
   }
 
   store.addRole(role)
-  new RoleReadinessStore(store).reset(role)
+  new RoleReadinessStore(store).register(role)
   return { id }
 }
 
@@ -116,26 +117,36 @@ const resolveRoleModel = (
 
   if (profile && profile.cli !== command.cli)
     throw new Error('CLI_MODEL_MISMATCH')
+  // 模型名称属于具体 CLI；角色不指定默认 CLI 时也不能单独留下模型。
+  if (!command.cli && command.model) throw new Error('MODEL_CONFIG_INVALID')
 
   return profile
 }
 
-const createTask = (
+export const assertProjectRequirement = (
+  store: WorkspaceStore,
+  command: Pick<Task, 'projectId' | 'requirementRef'>,
+): void => {
+  if (!command.requirementRef) return
+
+  const requirement = new ProductStore(store).get(
+    'requirement_versions',
+    command.requirementRef,
+    requirementVersionSchema,
+  )
+
+  if (requirement.projectId !== command.projectId)
+    throw new Error('CROSS_PROJECT_REFERENCE')
+}
+
+export const createTask = (
   store: WorkspaceStore,
   command: Extract<BusinessCommand, { type: 'task.create' }>,
 ) => {
   store.get('projects', command.projectId, projectSchema)
-  assertRoleIdNotArchived(store, command.roleId)
-  if (command.requirementRef) {
-    const requirement = new ProductStore(store).get(
-      'requirement_versions',
-      command.requirementRef,
-      requirementVersionSchema,
-    )
-
-    if (requirement.projectId !== command.projectId)
-      throw new Error('CROSS_PROJECT_REFERENCE')
-  }
+  const role = store.get('role_versions', command.roleId, roleVersionSchema)
+  assertNotArchived(store, role)
+  assertProjectRequirement(store, command)
 
   const task: Task = {
     id: randomUUID(),
@@ -146,6 +157,7 @@ const createTask = (
     goal: command.goal,
     acceptanceCriteria: command.acceptanceCriteria,
     requirementRef: command.requirementRef ?? null,
+    engine: resolveTaskEngine(store, role, command.engine),
     status: 'ready',
     createdAt: new Date().toISOString(),
   }

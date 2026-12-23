@@ -7,7 +7,7 @@ import {
   businessCommandSchema,
   type BusinessCommand,
 } from '../src/kernel/business-contracts.js'
-import { captureTaskConfiguration } from '../src/kernel/run-snapshots.js'
+import { captureBusinessConfiguration } from '../src/kernel/run-snapshots.js'
 
 test('需求元数据追加版本：缺省历史保持原样，旧渠道省略保留，显式清除与旧Run引用隔离', async () => {
   const { database, store, run } = workspaceFixture({ persistRun: false })
@@ -52,7 +52,7 @@ test('需求元数据追加版本：缺省历史保持原样，旧渠道省略�
     store.transaction(() =>
       store.addRun({
         ...run,
-        ...captureTaskConfiguration(store, task, run.id),
+        ...captureBusinessConfiguration(store, task),
         taskId,
         status: 'stopped',
         processState: 'confirmed_ended',

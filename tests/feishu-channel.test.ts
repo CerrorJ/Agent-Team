@@ -11,7 +11,6 @@ import { FeishuStore } from '../src/kernel/feishu-store.js'
 import { flushFeishuNotification } from '../src/kernel/feishu-notifications.js'
 import { FeishuDeliveryLedger } from '../src/kernel/feishu-delivery.js'
 import type { FeishuTransport } from '../src/kernel/feishu-transport.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import { taskSchema } from '../src/kernel/business-contracts.js'
 import { taskStatusCard } from '../src/kernel/feishu-card.js'
 import { humanRequestSchema } from '../src/kernel/human-contracts.js'
@@ -34,8 +33,6 @@ test('渠道端口集成：认证身份、同一人工用例、重复事件与�
 
   const fixture = await localKernelFixture(
     async (options) => {
-      const trial = fulfillTrial(options)
-      if (trial) return trial
       cliCalls++
       return {
         answer: '',

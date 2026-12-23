@@ -2,11 +2,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { WorkspaceStore } from '../../src/kernel/workspace-store.js'
 import { runWorkDirectory } from '../../src/kernel/git-workspace.js'
-import type { Run, RoleVersion } from '../../src/kernel/business-contracts.js'
+import type { Run, RunRole } from '../../src/kernel/business-contracts.js'
 interface RunContext {
   taskId: string
   projectId: string
-  role: RoleVersion
+  role: RunRole
   createdAt: string
 }
 interface FixtureInput {
@@ -16,7 +16,7 @@ interface FixtureInput {
   dataDirectory?: string
 }
 
-const roleFixture = (createdAt: string): RoleVersion => ({
+const roleFixture = (createdAt: string): RunRole => ({
   id: randomUUID(),
   version: 1,
   name: '测试角色',

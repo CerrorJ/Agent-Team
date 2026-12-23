@@ -43,7 +43,7 @@ const fixture = () => {
   }
 }
 
-test('角色配置追加版本，旧客户端省略新字段不擦除配置，历史版本不改写且需重新试运行', () => {
+test('角色配置追加版本，旧客户端省略新字段不擦除配置，历史版本不改写且保存即可用', () => {
   const f = fixture()
   try {
     const id = f.save({
@@ -72,8 +72,8 @@ test('角色配置追加版本，旧客户端省略新字段不擦除配置，�
         .find((role) => role.id === id && role.version === 1),
       original,
     )
-    assert.equal(new RoleReadinessStore(f.store).read(latest).enabled, false)
-    assert.equal(new RoleReadinessStore(f.store).read(latest).state, 'draft')
+    assert.equal(new RoleReadinessStore(f.store).read(latest).enabled, true)
+    assert.equal(new RoleReadinessStore(f.store).read(latest).state, 'ready')
   } finally {
     f.database.close()
   }

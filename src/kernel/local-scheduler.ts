@@ -10,6 +10,9 @@ import {
   settleRun,
 } from './run-recovery.js'
 import { queueBlocker } from './queue-rules.js'
+import { advanceTeams } from './team-dispatch.js'
+import { stopWaitingTeams } from './team-stop.js'
+import { advanceSchedules, recoverSchedules } from './schedule-timer.js'
 import { refreshTeamProgress } from './team-progress.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import type { KernelHealth } from './health-contracts.js'
@@ -38,6 +41,8 @@ export class LocalScheduler {
       dataDirectory: string
       execute?: CliExecutionPort
       credentials?: CredentialResolver
+      /** 已准备恢复备份时不再触发定时任务，避免写入即将被替换的数据。 */
+      schedulesHeld?: () => boolean
     },
   ) {
     this.expirationTimer = setInterval(() => this.kick(), 1000)
@@ -57,6 +62,7 @@ export class LocalScheduler {
 
   recover(): void {
     this.inherited = recoverRuns(this.options.store)
+    recoverSchedules(this.options.store)
     this.kick()
   }
 
@@ -71,6 +77,8 @@ export class LocalScheduler {
     try {
       expireHumanRequests(this.options.store)
       refreshTeamProgress(this.options.store)
+      advanceTeams(this.options.store)
+      if (!this.options.schedulesHeld?.()) advanceSchedules(this.options)
       this.startQueued()
     } catch {
       this.faulted = true
@@ -178,6 +186,7 @@ export class LocalScheduler {
     this.retryUnsettled()
     for (const run of store.list('runs', runSchema))
       if (run.status === 'queued') cancelQueuedRun(store, run.id)
+    stopWaitingTeams(store)
     this.assertKnown()
   }
 

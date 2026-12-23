@@ -94,6 +94,7 @@ export type CliEvent =
       sessionId?: string
       stats?: CliRunStats
       humanRequest?: import('../domain/human-request.js').HumanPayload
+      teamDispatch?: import('../domain/team-dispatch.js').TeamDispatch
     }
   | { type: 'retry'; attempt: number; delayMs: number; reason: string }
   | {
@@ -131,6 +132,7 @@ export interface CliAdapter {
 
 export interface CliRunResult {
   humanRequest?: import('../domain/human-request.js').HumanPayload
+  teamDispatch?: import('../domain/team-dispatch.js').TeamDispatch
   answer: string
   sessionId?: string
   stats?: CliRunStats

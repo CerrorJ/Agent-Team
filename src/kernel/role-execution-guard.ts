@@ -11,6 +11,5 @@ export const assertRoleCanExecute = (
   new SkillStore(store).resolve(role.skills)
   const state = new RoleReadinessStore(store).read(role)
   if (state.archivedAt) throw new Error('ROLE_ARCHIVED')
-  if (state.state !== 'ready' || !state.enabled)
-    throw new Error('ROLE_NOT_READY')
+  if (!state.enabled) throw new Error('ROLE_DISABLED')
 }

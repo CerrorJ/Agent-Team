@@ -68,12 +68,6 @@ test('内置执行者：按 CLI 幂等创建、无需试运行即可执行，配
         permission: 'read-only' as const,
       },
       {
-        type: 'role.trial' as const,
-        roleId: first,
-        expectedRoleVersion: 1,
-        projectId: fixture.projectId,
-      },
-      {
         type: 'role.setEnabled' as const,
         roleId: first,
         expectedRoleVersion: 1,
@@ -100,7 +94,7 @@ test('内置执行者：按 CLI 幂等创建、无需试运行即可执行，配
     )
     assert.equal(
       state.roleReadiness.find((item) => item.roleId === copyId)?.state,
-      'draft',
+      'ready',
     )
 
     const taskId = await fixture.command({

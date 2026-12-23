@@ -13,6 +13,7 @@ const queueCodes = {
   uncertain_project: 'STATE_UNCERTAIN',
   dependency_acceptance: 'DEPENDENCY_NOT_ACCEPTED',
   project_busy: 'PROJECT_BUSY',
+  // 旧版本曾按角色限制并发，只为读取历史结果保留。
   role_busy: 'ROLE_BUSY',
   capacity: 'MACHINE_CAPACITY',
 } as const
@@ -32,7 +33,7 @@ export const inspectTaskPreflight = (
     const plan = executionPlan(store, preflightCommand(intent))
 
     const checks = plan.configurations.flatMap((config) =>
-      configurationChecks(store, config),
+      configurationChecks(store, config, plan.workDirectory),
     )
 
     checks.unshift({
@@ -40,7 +41,7 @@ export const inspectTaskPreflight = (
       state: 'passed',
       code: 'CONFIGURATION_READY',
     })
-    checks.push(workspaceCheck(plan.repository.workspaceMode))
+    checks.push(workspaceCheck(plan.repository.workspaceMode, plan.resumed))
     // 观察到的目录身份只参与指纹，不改变已发布的预检结果结构。
     const { observedDirectory: _observed, ...repository } = plan.repository
     const canStart = !checks.some((check) => check.state === 'blocked')
@@ -74,10 +75,18 @@ export const inspectTaskPreflight = (
 }
 
 /** 普通文件夹直接在项目目录执行，没有Git基线；界面据此提示不隔离、无改动明细。 */
-const workspaceCheck = (mode: 'isolated' | 'shared'): PreflightCheck => ({
+const workspaceCheck = (
+  mode: 'isolated' | 'shared',
+  resumed: boolean,
+): PreflightCheck => ({
   id: 'git',
   state: 'passed',
-  code: mode === 'shared' ? 'SHARED_FOLDER_READY' : 'GIT_BASELINE_READY',
+  code:
+    mode === 'shared'
+      ? 'SHARED_FOLDER_READY'
+      : resumed
+        ? 'CONVERSATION_WORKSPACE_READY'
+        : 'GIT_BASELINE_READY',
 })
 
 type Configuration = ReturnType<typeof executionPlan>['configurations'][number]
@@ -85,6 +94,7 @@ type Configuration = ReturnType<typeof executionPlan>['configurations'][number]
 const configurationSummary = ({
   task,
   roleSnapshot,
+  reasoningEffort,
   feedbackSnapshot,
 }: Configuration) => ({
   id: task.id,
@@ -95,6 +105,7 @@ const configurationSummary = ({
   parentTaskId: task.parentTaskId ?? null,
   dependencyTaskIds: task.dependencyTaskIds ?? [],
   role: roleSummary(roleSnapshot),
+  ...(reasoningEffort ? { reasoningEffort } : {}),
   requirementRef: task.requirementRef ?? null,
   feedback: feedbackSnapshot,
   ...(task.supplements?.length ? { supplements: task.supplements } : {}),
@@ -103,12 +114,13 @@ const configurationSummary = ({
 const configurationChecks = (
   store: WorkspaceStore,
   config: Configuration,
+  workDirectory: string | undefined,
 ): PreflightCheck[] => {
   const { task, roleSnapshot } = config
 
   const blocker = executionQueueBlocker({
     store,
-    run: { projectId: task.projectId, roleSnapshot },
+    run: { projectId: task.projectId, workDirectory },
     dependencyTaskIds: task.dependencyTaskIds ?? [],
   })
 

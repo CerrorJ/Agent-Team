@@ -1,5 +1,7 @@
 # 复制角色 0.9.0
 
+> 试运行、启用门禁、角色并发与固定分工的描述已被 0.23.0 取代，见[桌面对话与自主协作](desktop-conversations.md)。
+
 2026-10-25交付关联：内核源码产物固定`fb313df324527426197e293831f61278860ef1e8`、0.9.0/protocol1/schema8、127文件，tar SHA-256 `069c951171a899567362a4bc7d08a803984d47ed0dc87e2311a0b7ca47dd1ac9`。此文档更新不改产物版本或要求客户端追随本分支HEAD。
 
 桌面[4fdd9fe](https://github.com/CerrorJ/weftpilot/commit/4fdd9fe607e2943fd9360f110e0bef9e050ae1b5)已消费该固定产物，独立Tester/Reviewer通过；[CI 40171628155](https://github.com/CerrorJ/weftpilot/actions/runs/40171628155)Windows/macOS均成功，各36单元/6装配，开发及实际包34通过16跳过、未签名原生安装包装配通过。另一个真实Codex用例实际分别运行来源/副本的trial，证明副本不会继承来源就绪，原Role和Run不变；不扩大为飞书、模型凭据成功或停止竞争验收。

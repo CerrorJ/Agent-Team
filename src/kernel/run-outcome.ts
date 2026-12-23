@@ -6,14 +6,14 @@ import {
   taskSchema,
   type RunStatus,
   type Run,
+  type Task,
 } from './business-contracts.js'
 import { collectWorkspaceDelivery } from './run-workspace.js'
 import type { HumanActor } from './human-contracts.js'
 import type { ProcessEvidence } from './run-process-evidence.js'
-import { trialSucceeded } from './role-trial-files.js'
-import { finishRoleTrial } from './role-trial-state.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { pauseForHuman } from './human-pause.js'
+import { pauseForTeam } from './team-dispatch.js'
 
 interface RunOutcome {
   store: WorkspaceStore
@@ -42,32 +42,24 @@ export const finishRun = (input: RunOutcome): void => {
     })
   )
     return
+  if (
+    input.result &&
+    pauseForTeam({ ...input, run: current, result: input.result })
+  )
+    return
   const stopped = current.status === 'stopping'
 
-  const effective =
-    !stopped && input.result && !trialSucceeded(current, input.result.answer)
-      ? {
-          store: input.store,
-          runId: input.runId,
-          failureCode: 'ROLE_TRIAL_OUTPUT_INVALID',
-        }
-      : input
-
   const delivery =
-    effective.result && !stopped ? collectWorkspaceDelivery(current) : undefined
+    input.result && !stopped ? collectWorkspaceDelivery(current) : undefined
 
   input.store.transaction(() =>
-    persistOutcome({ ...effective, current, stopped, delivery }),
+    persistOutcome({ ...input, current, stopped, delivery }),
   )
 }
 
 const persistOutcome = (input: PreparedOutcome): void => {
   const { store, stopped, current, delivery } = input
-  store.database
-    .prepare(
-      "UPDATE execution_segments SET ended_at=?,status='ended' WHERE run_id=? AND ended_at IS NULL",
-    )
-    .run(new Date().toISOString(), current.id)
+  endSegment(store, current.id, input.result)
   const run = store.get('runs', input.runId, runSchema)
 
   const status: RunStatus = stopped
@@ -90,15 +82,32 @@ const persistOutcome = (input: PreparedOutcome): void => {
   store.updateTask({
     ...task,
     version: task.version + 1,
-    status: succeeded
-      ? run.purpose === 'role_trial'
-        ? 'done'
-        : 'in_review'
-      : 'ready',
+    status: succeeded ? completedStatus(task, run) : 'ready',
   })
-  finishRoleTrial(store, run, succeeded, input.failureCode)
   if (succeeded && delivery && input.result)
     saveDelivery({ store, run, result: input.result, delivery })
+}
+
+/** 团队由主理人在内部验收，成员结果与最终交付都不等待用户；单人对话仍由用户验收。 */
+const completedStatus = (task: Task, run: Run): Task['status'] => {
+  const sent = new Set(run.supplementSnapshot?.map((entry) => entry.id))
+  const waiting = task.supplements?.some((entry) => !sent.has(entry.id))
+  // 执行期间收到的消息还没处理，对话仍待继续；固定分工的子任务须先验收。
+  if (waiting && !task.parentTaskId) return 'ready'
+  return task.collaboration || task.dispatch ? 'done' : 'in_review'
+}
+
+/** 会话标识可能只随最终结果返回；同一对话的下一次执行要靠它续接。 */
+const endSegment = (
+  store: WorkspaceStore,
+  runId: string,
+  result?: CliRunResult,
+): void => {
+  store.database
+    .prepare(
+      "UPDATE execution_segments SET ended_at=?,status='ended',session_id=COALESCE(?,session_id) WHERE run_id=? AND ended_at IS NULL",
+    )
+    .run(new Date().toISOString(), result?.sessionId ?? null, runId)
 }
 
 const saveDelivery = (input: {
@@ -174,7 +183,6 @@ export const interruptRun = (input: {
   })
   const task = store.get('tasks', run.taskId, taskSchema)
   store.updateTask({ ...task, version: task.version + 1, status: 'ready' })
-  finishRoleTrial(store, run, false, 'RUN_INTERRUPTED')
 }
 
 export const markUncertain = (store: WorkspaceStore, run: Run): void => {

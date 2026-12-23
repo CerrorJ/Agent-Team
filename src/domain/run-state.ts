@@ -4,6 +4,7 @@ export type ExecutionState =
   | 'running'
   | 'waiting_input'
   | 'waiting_approval'
+  | 'waiting_team'
   | 'stopping'
   | 'stopped'
   | 'succeeded'
@@ -18,11 +19,13 @@ const transitions: Record<ExecutionState, readonly ExecutionState[]> = {
     'stopping',
     'waiting_input',
     'waiting_approval',
+    'waiting_team',
     'succeeded',
     'failed',
   ],
   waiting_input: ['queued', 'stopped', 'failed'],
   waiting_approval: ['queued', 'stopped', 'failed'],
+  waiting_team: ['queued', 'stopped', 'failed'],
   stopping: ['stopped', 'failed'],
   stopped: [],
   succeeded: [],

@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import {
   projectSchema,
+  roleVersionSchema,
   taskSchema,
   type BusinessCommand,
   type Task,
 } from './business-contracts.js'
-import { teamVersionSchema } from './product-contracts.js'
+import { teamVersionSchema, type TeamVersion } from './product-contracts.js'
+import { defaultTeamRounds } from './team-contracts.js'
+import { resolveTaskEngine } from './task-engine.js'
+import { assertProjectRequirement } from './catalog-commands.js'
 import { ProductStore } from './product-store.js'
 import {
   executionBaseline,
@@ -66,7 +70,7 @@ export const prepareTeamCommand = (input: {
   }
 }
 
-const createTeamTask = (
+export const createTeamTask = (
   store: WorkspaceStore,
   command: Plan,
 ): { id: string } => {
@@ -85,7 +89,20 @@ const createTeamTask = (
     project.version !== command.expectedProjectVersion
   )
     throw new Error('VERSION_CONFLICT')
-  validatePlan(command, team.roleIds)
+  return command.steps
+    ? createFixedPlan({ store, command, team, steps: command.steps })
+    : createCollaboration({ store, command, team })
+}
+
+/** 升级前的固定分工，仅为兼容旧客户端保留。 */
+const createFixedPlan = (input: {
+  store: WorkspaceStore
+  command: Plan
+  team: TeamVersion
+  steps: NonNullable<Plan['steps']>
+}): { id: string } => {
+  const { store, command, team, steps } = input
+  validatePlan(steps, team.roleIds)
 
   const parent: Task = {
     id: randomUUID(),
@@ -102,8 +119,8 @@ const createTeamTask = (
   }
 
   store.addTask(parent)
-  const ids = new Map(command.steps.map((step) => [step.key, randomUUID()]))
-  for (const step of command.steps)
+  const ids = new Map(steps.map((step) => [step.key, randomUUID()]))
+  for (const step of steps)
     store.addTask({
       id: ids.get(step.key)!,
       version: 1,
@@ -121,14 +138,54 @@ const createTeamTask = (
   return { id: parent.id }
 }
 
-const validatePlan = (command: Plan, roleIds: string[]): void => {
-  const remaining = new Map(
-    command.steps.map((step) => [step.key, step.dependsOn]),
+/** 只建立主理人的对话；成员子任务由主理人在执行中通过派活逐个产生。 */
+const createCollaboration = (input: {
+  store: WorkspaceStore
+  command: Plan
+  team: TeamVersion
+}): { id: string } => {
+  const { store, command, team } = input
+
+  const lead = store.get(
+    'role_versions',
+    team.coordinatorRoleId,
+    roleVersionSchema,
   )
 
-  if (remaining.size !== command.steps.length)
-    throw new Error('TEAM_PLAN_INVALID')
-  for (const step of command.steps) {
+  assertProjectRequirement(store, command)
+
+  const task: Task = {
+    id: randomUUID(),
+    version: 1,
+    projectId: command.projectId,
+    roleId: lead.id,
+    title: command.title,
+    goal: command.goal,
+    acceptanceCriteria: command.acceptanceCriteria,
+    requirementRef: command.requirementRef ?? null,
+    engine: resolveTaskEngine(store, lead, command.engine),
+    purpose: 'team_parent',
+    teamSnapshot: team,
+    collaboration: {
+      maxRounds: command.maxRounds ?? defaultTeamRounds,
+      ...(command.guidance ? { guidance: command.guidance } : {}),
+    },
+    status: 'ready',
+    createdAt: new Date().toISOString(),
+  }
+
+  store.addTask(task)
+  return { id: task.id }
+}
+
+const validatePlan = (
+  steps: NonNullable<Plan['steps']>,
+  roleIds: string[],
+): void => {
+  const remaining = new Map(steps.map((step) => [step.key, step.dependsOn]))
+
+  if (remaining.size !== steps.length) throw new Error('TEAM_PLAN_INVALID')
+  for (const step of steps) {
     if (
       !roleIds.includes(step.roleId) ||
       new Set(step.dependsOn).size !== step.dependsOn.length

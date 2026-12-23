@@ -2,28 +2,12 @@
 // ScheduleManageRequestSchema 是 schedule_manage 工具的入参协议（增删改查、手动运行、查日志）。
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import {
+  ScheduleRuleSchema,
+  type ScheduleRule,
+} from '../domain/schedule-rule.js'
 
-export const ScheduleRuleSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('once'),
-    runAt: z.iso.datetime(),
-  }),
-  z.object({
-    kind: z.literal('interval'),
-    everyMs: z
-      .number()
-      .int()
-      .min(60_000)
-      .max(24 * 60 * 60 * 1000),
-  }),
-  z.object({
-    kind: z.literal('cron'),
-    expression: z.string().trim().min(1).max(100),
-    timezone: z.string().trim().min(1).default('Asia/Shanghai'),
-  }),
-])
-
-export type ScheduleRule = z.infer<typeof ScheduleRuleSchema>
+export { ScheduleRuleSchema, type ScheduleRule }
 
 export const CreateScheduledTaskSchema = z.object({
   creatorOpenId: z.string().min(1),

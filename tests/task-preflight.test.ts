@@ -277,15 +277,15 @@ test('角色或Git基准变化使旧预览失效，失败事务不留下Run、�
       expectedVersion: f.task.version,
     })
 
-    assert.equal(next.canStart, false)
-    assert.equal(next.configurationFingerprint, null)
-    assert.equal(next.checks[0]?.code, 'ROLE_NOT_READY')
+    // 新版本角色保存即可用；重新预检通过配置检查，但不会得到旧预览的指纹。
+    assert.equal(next.checks[0]?.code, 'CONFIGURATION_READY')
+    assert.notEqual(next.configurationFingerprint, current)
   } finally {
     f.cleanup()
   }
 })
 
-test('脏仓库保留文件，未知进程阻塞；项目占用只进入等待，不改变配置摘要', () => {
+test('脏仓库保留文件，未知进程阻塞；同项目的其他对话不影响启动与配置摘要', () => {
   const f = preflightFixture()
   try {
     const intent = {
@@ -314,12 +314,8 @@ test('脏仓库保留文件，未知进程阻塞；项目占用只进入等待�
     f.store.transaction(() =>
       f.store.addRun({ ...f.run, status: 'running', processState: 'active' }),
     )
-    const waiting = inspectTaskPreflight(f.store, intent)
-    assert.ok(
-      waiting.checks.some(
-        (check) => check.state === 'waiting' && check.code === 'PROJECT_BUSY',
-      ),
-    )
+    const parallel = inspectTaskPreflight(f.store, intent)
+    assert.ok(parallel.checks.some((check) => check.code === 'QUEUE_AVAILABLE'))
     assert.equal(
       executionPlan(f.store, start).configurationFingerprint,
       fingerprint,

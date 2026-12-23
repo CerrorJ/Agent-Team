@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
+import { DISPATCH_TOOL, teamDispatchSchema } from '../domain/team-dispatch.js'
 import { ClarificationRequestSchema } from '../core/clarification.js'
 import { ApprovalRequestSchema } from '../core/approval.js'
 
@@ -58,4 +59,22 @@ server.registerTool(
   },
   acknowledge,
 )
+if (process.argv.includes('--team-lead'))
+  server.registerTool(
+    DISPATCH_TOOL,
+    {
+      annotations,
+      description:
+        '把一件事交给一位团队成员。调用后立即停止当前工作，成员完成后系统会把结果交回给你继续。',
+      inputSchema: teamDispatchSchema,
+    },
+    async () => ({
+      content: [
+        {
+          type: 'text' as const,
+          text: '派活已交给宿主。立即结束本轮，等待成员结果交回，不要自己代做这部分工作。',
+        },
+      ],
+    }),
+  )
 await server.connect(new StdioServerTransport())

@@ -5,7 +5,8 @@ import { relative, resolve, isAbsolute, join } from 'node:path'
 import type { Project, Run } from './business-contracts.js'
 import { readDirectoryIdentity } from './directory-identity.js'
 import type { DirectoryIdentity } from './project-contracts.js'
-import { runDeliveryPathspec } from './run-skills.js'
+import { deliveryPathspec } from './run-skills.js'
+import { workspaceOwnerId } from './conversation-resume.js'
 
 const git = (
   cwd: string,
@@ -116,8 +117,11 @@ export const projectBaseline = (project: Project): string => {
 }
 
 /** 展示当前工作区与默认执行基线的区别；分离头指针用 null，不猜测分支。 */
-export const inspectProjectExecution = (project: Project) => {
-  const baselineCommit = projectBaseline(project)
+export const inspectProjectExecution = (
+  project: Project,
+  resumedBaseline?: string,
+) => {
+  const baselineCommit = resumedBaseline || projectBaseline(project)
   let currentBranch: string | null = null
   try {
     currentBranch = git(project.repositoryPath, [
@@ -170,9 +174,7 @@ export const prepareRunWorktree = (input: {
     throw new Error('GIT_BASELINE_CHANGED: 排队期间基准已改变，请创建新执行')
   if (existsSync(run.workDirectory))
     throw new Error('STATE_UNCERTAIN: 执行目录已存在，禁止覆盖或重放')
-  // checkout 会触发 post-checkout；只对本次调用禁用，不能改写用户仓库配置。
-  const hooks = mkdtempSync(join(tmpdir(), 'weftpilot-empty-hooks-'))
-  try {
+  withoutHooks((hooks) =>
     git(project.repositoryPath, [
       '-c',
       `core.hooksPath=${hooks}`,
@@ -182,7 +184,15 @@ export const prepareRunWorktree = (input: {
       run.executionBranch,
       run.workDirectory,
       run.baselineCommit,
-    ])
+    ]),
+  )
+}
+
+/** checkout 与 merge 会触发 Hook；只对本次调用禁用，不改写用户仓库配置。 */
+export const withoutHooks = (operation: (hooks: string) => unknown): void => {
+  const hooks = mkdtempSync(join(tmpdir(), 'weftpilot-empty-hooks-'))
+  try {
+    operation(hooks)
   } finally {
     rmdirSync(hooks)
   }
@@ -197,12 +207,7 @@ export const collectRunDelivery = (
   contributionDiff: string
   inputDeliveryIds: string[]
 } => {
-  git(run.workDirectory, [
-    'add',
-    '--intent-to-add',
-    '--',
-    ...runDeliveryPathspec(run),
-  ])
+  git(run.workDirectory, ['add', '--intent-to-add', '--', ...deliveryPathspec])
 
   const diff = diffAgainst(run, run.baselineCommit)
 
@@ -234,12 +239,12 @@ const diffAgainst = (run: Run, baseline: string): string =>
       '--binary',
       baseline,
       '--',
-      ...runDeliveryPathspec(run),
+      ...deliveryPathspec,
     ],
     true,
   )
 
-/** 续接复用本 Run 的目录，拒绝符号链接重定向、换仓库或切分支；不重置已有贡献。 */
+/** 续接复用本对话的目录，拒绝符号链接重定向、换仓库或切分支；不重置已有贡献。 */
 export const validateRunContinuation = (input: {
   project: Project
   run: Run
@@ -248,7 +253,8 @@ export const validateRunContinuation = (input: {
   const { project, run, dataDirectory } = input
   const base = realpathSync.native(join(dataDirectory, 'worktrees'))
   const actual = realpathSync.native(run.workDirectory)
-  if (relative(join(base, run.id), actual)) throw new Error('INVALID_WORKSPACE')
+  if (relative(join(base, workspaceOwnerId(run)), actual))
+    throw new Error('INVALID_WORKSPACE')
 
   const common = (cwd: string) =>
     realpathSync.native(

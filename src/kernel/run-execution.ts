@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { executionModel } from './model-runtime.js'
-import { prepareTrialInput } from './role-trial-files.js'
 import { runCli, type RunCliOptions } from '../cli/runner.js'
 import type { CliRunResult } from '../cli/types.js'
 import { projectSchema, runSchema, type Run } from './business-contracts.js'
@@ -16,10 +15,13 @@ import { finishRun, RunSettlementError } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import { clearRunPreview } from './live-cli.js'
+import { executionFailureCode } from './execution-failure.js'
+import { backendLimits } from './backend-limits.js'
 import { buildRunCliOptions } from './run-cli-options.js'
 import {
   prepareRunSkills,
   recordSkillCleanupFailure,
+  removeEarlierRunSkills,
   tryRemoveSharedRunSkills,
   verifyRunSkills,
 } from './run-skills.js'
@@ -63,15 +65,12 @@ export const executeQueuedRun = async (
       buildRunCliOptions({ store, run, controller, segmentId, runtime }),
     )
 
+    backendLimits.clear(run.roleSnapshot)
     verifyRunSkills(store, run)
 
     finishRun({ store, runId, result })
   } catch (error) {
-    const failureCode =
-      error instanceof Error
-        ? (error.message.match(/^([A-Z][A-Z_]+)(?::|$)/)?.[1] ??
-          'CLI_EXECUTION_FAILED')
-        : 'CLI_EXECUTION_FAILED'
+    const failureCode = executionFailureCode(error, staged?.roleSnapshot)
 
     settleFailure({ store, runId, failureCode })
   } finally {
@@ -120,7 +119,11 @@ const markRunning = (store: WorkspaceStore, run: Run): string =>
       .prepare(
         'INSERT INTO execution_segments(id,run_id,session_id) VALUES(?,?,?)',
       )
-      .run(segmentId, run.id, run.continuation?.sessionId ?? null)
+      .run(
+        segmentId,
+        run.id,
+        run.continuation?.sessionId ?? run.resume?.sessionId ?? null,
+      )
     store.updateRun({
       ...run,
       version: run.version + 1,
@@ -136,6 +139,8 @@ const prepareState = (store: WorkspaceStore, runId: string): boolean => {
   const run = store.get('runs', runId, runSchema)
   if (run.status === 'cancelled') return false
   if (run.status !== 'queued') throw new Error('RUN_NOT_QUEUED')
+  // 升级前排队的试运行不再有意义，按失败收尾，不启动 CLI。
+  if (run.purpose === 'role_trial') throw new Error('TASK_NOT_EXECUTABLE')
   store.transaction(() =>
     store.updateRun({
       ...run,
@@ -168,7 +173,6 @@ const prepareExecutionDirectory = (input: {
     return run
   }
   prepareRunWorkspace({ project, run, dataDirectory })
-  const prepared = prepareInputs(store, run)
-  prepareTrialInput(prepared)
-  return prepared
+  removeEarlierRunSkills(store, run)
+  return prepareInputs(store, run)
 }

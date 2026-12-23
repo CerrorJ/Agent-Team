@@ -23,8 +23,7 @@ export const taskForStart = (
     const task = store.get('tasks', command.taskId, taskSchema)
     assertTaskNotArchived(task)
     assertTeamStarted(store, task)
-    if (task.purpose === 'role_trial' || task.purpose === 'team_parent')
-      throw new Error('TASK_NOT_EXECUTABLE')
+    assertDirectlyExecutable(task)
     if (task.version !== command.expectedVersion)
       throw new Error('VERSION_CONFLICT: 任务已改变')
     return task
@@ -46,7 +45,15 @@ export const taskForStart = (
   if (latest?.id !== run.id) throw new Error('STALE_RUN: 请从最新一次执行重试')
   const task = store.get('tasks', run.taskId, taskSchema)
   assertTaskNotArchived(task)
+  assertDirectlyExecutable(task)
   return task
+}
+
+/** 团队对话由主理人执行；成员子任务只由主理人派出，用户在对话里提要求，不单独启动它。 */
+export const assertDirectlyExecutable = (task: Task): void => {
+  const legacyTeam = task.purpose === 'team_parent' && !task.collaboration
+  if (task.purpose === 'role_trial' || legacyTeam || task.dispatch)
+    throw new Error('TASK_NOT_EXECUTABLE')
 }
 
 const assertTeamStarted = (store: WorkspaceStore, task: Task): void => {
@@ -61,7 +68,7 @@ const assertTeamStarted = (store: WorkspaceStore, task: Task): void => {
 export const assertTaskCanStart = (store: WorkspaceStore, task: Task): void => {
   if (task.status !== 'ready')
     throw new Error('TASK_NOT_READY: 任务尚不可执行；请先验收或退回交付')
-  if (task.purpose !== 'role_trial') assertRoleCanExecute(store, task.roleId)
+  assertRoleCanExecute(store, task.roleId)
   if (
     store
       .list('runs', runSchema)

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { FeishuBinding } from '../../src/kernel/feishu-contracts.js'
-import type { RoleVersion, Run } from '../../src/kernel/business-contracts.js'
+import type { Run, RunRole } from '../../src/kernel/business-contracts.js'
 import { HumanStore } from '../../src/kernel/human-store.js'
 import { humanRequestSchema } from '../../src/kernel/human-contracts.js'
 import { workspaceFixture } from './run-fixture.js'
@@ -21,11 +21,11 @@ export const syntheticBinding = (suffix: string): FeishuBinding => ({
 export const addWaitingRoleRun = (input: {
   fixture: ReturnType<typeof workspaceFixture>
   binding: FeishuBinding
-  role?: RoleVersion
+  role?: RunRole
 }) => {
   const { fixture, binding } = input
 
-  const role: RoleVersion = input.role ?? {
+  const role: RunRole = input.role ?? {
     ...fixture.run.roleSnapshot,
     id: randomUUID(),
     feishuBinding: binding,

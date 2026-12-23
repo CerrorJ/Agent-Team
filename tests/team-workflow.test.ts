@@ -19,7 +19,7 @@ test('团队 DAG 原子创建，环/重复键拒绝；未启动的团队不能�
     )
     assert.equal((await fixture.snapshot()).tasks.length, before)
     const command = teamPlan(fixture, [[], ['A']])
-    command.steps[1]!.key = 'A'
+    command.steps![1]!.key = 'A'
     await assert.rejects(fixture.command(command), /TEAM_PLAN_INVALID/)
     const parent = await fixture.command(teamPlan(fixture, [[], ['A']]))
 

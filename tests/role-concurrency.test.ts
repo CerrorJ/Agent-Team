@@ -3,15 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { WorkspaceStore } from '../src/kernel/workspace-store.js'
-import { queueBlocker } from '../src/kernel/queue-rules.js'
+import { machineSlots, queueBlocker } from '../src/kernel/queue-rules.js'
 import {
   runSchema,
-  type RoleVersion,
+  type RunRole,
   type Run,
 } from '../src/kernel/business-contracts.js'
 
 // 受控SQLite排队夹具，仅验证资源规则，不作为CLI执行或进程结束证据。
-const role = (limit?: number): RoleVersion => ({
+const role = (): RunRole => ({
   id: randomUUID(),
   version: 1,
   name: '并发角色',
@@ -20,12 +20,11 @@ const role = (limit?: number): RoleVersion => ({
   model: '',
   permission: 'read-only',
   skills: [],
-  ...(limit ? { maxConcurrency: limit } : {}),
   createdAt: new Date().toISOString(),
 })
 
 const runData = (input: {
-  role: RoleVersion
+  role: RunRole
   projectId: string
   taskId: string
   status: Run['status']
@@ -51,14 +50,14 @@ const runData = (input: {
     processState: input.status === 'queued' ? 'not_started' : 'active',
   })
 
-const fixture = (initialRole: RoleVersion) => {
+const fixture = (initialRole: RunRole) => {
   const database = new DatabaseSync(':memory:')
   const store = new WorkspaceStore(database)
   const projects = new Set<string>()
   store.transaction(() => store.addRole(initialRole))
 
   const addRun = (input: {
-    role?: RoleVersion
+    role?: RunRole
     projectId?: string
     status: Run['status']
   }): Run => {
@@ -105,66 +104,49 @@ const fixture = (initialRole: RoleVersion) => {
   return { database, store, addRun }
 }
 
-test('角色可用两槽仍受同项目单写者与本机两槽约束', () => {
-  const original = role(2)
-  const f = fixture(original)
+const usedDirectory = (run: Run, workDirectory: string): Run => ({
+  ...run,
+  workDirectory,
+})
+
+test('不同对话互不等待，同一工作目录同时只有一位写者', () => {
+  const f = fixture(role())
   try {
     const first = f.addRun({ status: 'running' })
-
-    const sameProject = f.addRun({
-      projectId: first.projectId,
-      status: 'queued',
-    })
-
+    const { projectId } = first
+    const sameDirectory = f.addRun({ projectId, status: 'queued' })
     assert.equal(
-      queueBlocker({ store: f.store, run: sameProject }),
+      queueBlocker({ store: f.store, run: sameDirectory }),
       'project_busy',
     )
-    const second = f.addRun({ status: 'queued' })
-    assert.equal(queueBlocker({ store: f.store, run: second }), undefined)
-    f.store.transaction(() =>
-      f.store.updateRun({
-        ...second,
-        version: 2,
-        status: 'running',
-        processState: 'active',
-      }),
-    )
-    const third = f.addRun({ status: 'queued' })
-    assert.equal(queueBlocker({ store: f.store, run: third }), 'role_busy')
-    const another = role(1)
-    f.store.transaction(() => f.store.addRole(another))
-    const otherRoleRun = f.addRun({ role: another, status: 'queued' })
-    assert.equal(
-      queueBlocker({ store: f.store, run: otherRoleRun }),
-      'capacity',
-    )
+    const other = usedDirectory(sameDirectory, 'another-worktree')
+    assert.equal(queueBlocker({ store: f.store, run: other }), undefined)
   } finally {
     f.database.close()
   }
 })
 
-test('旧Run缺省并发为一，新版本调高并发不能扩大旧执行快照边界', () => {
-  const original = role()
-  const f = fixture(original)
+test('执行数达到本机上限后排队，未知进程仍封锁所属项目', () => {
+  const f = fixture(role())
   try {
     const first = f.addRun({ status: 'running' })
-    const next = { ...original, version: 2, maxConcurrency: 2 }
-    f.store.transaction(() => f.store.addRole(next))
-    const candidate = f.addRun({ role: next, status: 'queued' })
-    assert.equal(queueBlocker({ store: f.store, run: candidate }), 'role_busy')
-    assert.equal(first.roleSnapshot.maxConcurrency, undefined)
-    assert.equal(candidate.roleSnapshot.maxConcurrency, 2)
-    f.store.transaction(() =>
-      f.store.updateRun({
-        ...first,
-        version: 2,
-        status: 'stopped',
-        processState: 'confirmed_ended',
-        endedAt: new Date().toISOString(),
-      }),
+    const { projectId } = first
+
+    const candidate = usedDirectory(
+      f.addRun({ projectId, status: 'queued' }),
+      'another-worktree',
     )
-    assert.equal(queueBlocker({ store: f.store, run: candidate }), undefined)
+
+    for (let index = 1; index < machineSlots; index++)
+      f.addRun({ status: 'running' })
+    assert.equal(queueBlocker({ store: f.store, run: candidate }), 'capacity')
+    f.store.transaction(() =>
+      f.store.updateRun({ ...first, version: 2, processState: 'uncertain' }),
+    )
+    assert.equal(
+      queueBlocker({ store: f.store, run: candidate }),
+      'uncertain_project',
+    )
   } finally {
     f.database.close()
   }

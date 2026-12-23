@@ -14,7 +14,6 @@ import {
 } from './helpers/local-kernel-fixture.js'
 import { ownedTempDirectory } from './helpers/owned-temp-directory.js'
 import { idleProcess } from './helpers/process-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import {
   heldExecution,
   startTask,
@@ -113,63 +112,3 @@ test(
     }
   },
 )
-
-test('角色试运行对账后回到草稿并可重新试运行', async () => {
-  const temporary = ownedTempDirectory('weftpilot-crash-')
-  const { held, execute } = heldExecution()
-  const fixture = await localKernelFixture(execute)
-  let restarted: EmbeddedKernel | undefined
-  try {
-    const roleId = await fixture.command({
-      type: 'role.save',
-      expectedVersion: 0,
-      name: '试运行角色',
-      responsibility: '验证收尾',
-      cli: 'codex',
-      model: '',
-      permission: 'workspace-write',
-    })
-
-    const trial = {
-      type: 'role.trial' as const,
-      roleId,
-      expectedRoleVersion: 1,
-      projectId: fixture.projectId,
-    }
-
-    const runId = await fixture.command(trial)
-    await until(() => held.length === 1)
-
-    const kernel = restartFromCrash(
-      fixture,
-      temporary.directory,
-      async (options) => fulfillTrial(options)!,
-    )
-
-    restarted = kernel
-    const uncertain = await waitForRun(kernel, runId)
-    await assert.rejects(
-      issueCommand(kernel, trial),
-      /ROLE_TRIAL_ACTIVE|STATE_UNCERTAIN/,
-    )
-    await issueCommand(kernel, {
-      type: 'run.reconcile',
-      runId,
-      expectedVersion: uncertain.version,
-      confirmation: 'process_ended',
-    })
-
-    const readiness = (await readSnapshot(kernel)).roleReadiness.find(
-      (item) => item.roleId === roleId,
-    )!
-
-    assert.equal(readiness.state, 'draft')
-    assert.equal(readiness.failureCode, 'RUN_INTERRUPTED')
-    const next = await issueCommand(kernel, trial)
-    assert.equal((await waitForRun(kernel, next)).status, 'succeeded')
-  } finally {
-    await restarted?.shutdown()
-    await fixture.cleanup()
-    temporary.remove()
-  }
-})
