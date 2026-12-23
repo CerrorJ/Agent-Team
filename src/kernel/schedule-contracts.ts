@@ -33,6 +33,8 @@ export const scheduleSchema = z
     lastRunAt: timestamp.nullable(),
     /** 每轮都回到这段对话；为空时下一轮新建。 */
     taskId: id.nullable(),
+    /** 由对话创建时记录来源对话；在定时任务页面新建的没有此字段。 */
+    sourceTaskId: id.optional(),
     createdAt: timestamp,
     updatedAt: timestamp,
   })

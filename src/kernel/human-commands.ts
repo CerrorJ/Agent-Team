@@ -12,16 +12,32 @@ import {
   decidedRequest,
   continuationPrompt,
 } from './human-decisions.js'
+import { approveSpec, specDelivery } from './spec-approval.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
 type HumanCommand = Extract<BusinessCommand, { type: 'human.resolve' }>
 
-/** 同一 CommandLedger 事务中裁决；渠道不拥有另一套决定状态。身份由可信宿主注入。 */
-export const resolveHumanRequest = (input: {
+interface HumanResolution {
   store: WorkspaceStore
   command: HumanCommand
   actor: HumanActor
-}): { id: string } => {
+}
+
+/** 确认产品方案会直接形成交付，所需的 Git 读取先于事务完成。 */
+export const prepareHumanResolution = (
+  input: HumanResolution,
+): (() => { id: string }) => {
+  const { store, command } = input
+  const request = new HumanStore(store).get(command.requestId)
+  const delivery = specDelivery(store, request, command.response)
+  return () => resolveHumanRequest(input, delivery)
+}
+
+/** 同一 CommandLedger 事务中裁决；渠道不拥有另一套决定状态。身份由可信宿主注入。 */
+export const resolveHumanRequest = (
+  input: HumanResolution,
+  delivery?: ReturnType<typeof specDelivery>,
+): { id: string } => {
   const { store, command } = input
   const humans = new HumanStore(store)
   const request = humans.get(command.requestId)
@@ -36,7 +52,13 @@ export const resolveHumanRequest = (input: {
   })
 
   humans.update(decided)
-  if (command.response.decision === 'rejected') {
+  const { payload } = decided
+  if (payload.kind === 'spec' && delivery) {
+    approveSpec({ store, run, payload, delivery })
+    return { id: request.id }
+  }
+  // 不同意产品方案就是要求修改，带着意见回到同一会话，不算执行失败。
+  if (command.response.decision === 'rejected' && payload.kind !== 'spec') {
     failWaitingRun(store, run, 'HUMAN_REQUEST_REJECTED')
     return { id: request.id }
   }

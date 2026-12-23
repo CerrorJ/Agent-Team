@@ -10,6 +10,9 @@ export interface ControlledCodexPolicy {
   appTools?: TrustedAppTools
 }
 
+/** 登录账号连接的云端应用不受沙箱约束，只读执行也能借它改动外部账号。 */
+export const withoutCloudApps = ['-c', 'features.apps=false'] as const
+
 /** 桌面执行明确权限，不继承旧飞书入口的 bypass，也不修改用户 CLI 配置。 */
 export const controlledCodexArgs = (input: {
   prompt: string
@@ -26,6 +29,7 @@ export const controlledCodexArgs = (input: {
     'approval_policy="never"',
     '-c',
     'sandbox_workspace_write.network_access=false',
+    ...withoutCloudApps,
   ]
 
   if (process.platform === 'win32') args.push('-c', 'windows.sandbox="mxc"')
@@ -47,7 +51,7 @@ export const controlledCodexArgs = (input: {
   return args
 }
 
-const providerArgs = (baseUrl: string): string[] => [
+export const providerArgs = (baseUrl: string): string[] => [
   '-c',
   'model_provider="weftpilot"',
   '-c',

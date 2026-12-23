@@ -17,6 +17,8 @@ import { refreshTeamProgress } from './team-progress.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import type { KernelHealth } from './health-contracts.js'
 import { expireHumanRequests } from './human-expiration.js'
+import { CompactionRunner } from './context-compaction.js'
+import { nativeCliSessions, type CliSessionPort } from './cli-session-port.js'
 
 type ActiveExecution = { controller: AbortController; finished: Promise<void> }
 
@@ -33,6 +35,7 @@ export class LocalScheduler {
   private inherited = new Set<string>()
   private closing = false
   private faulted = false
+  private readonly compactions: CompactionRunner
   private readonly expirationTimer: ReturnType<typeof setInterval>
 
   constructor(
@@ -43,8 +46,15 @@ export class LocalScheduler {
       credentials?: CredentialResolver
       /** 已准备恢复备份时不再触发定时任务，避免写入即将被替换的数据。 */
       schedulesHeld?: () => boolean
+      sessions?: CliSessionPort
     },
   ) {
+    this.compactions = new CompactionRunner({
+      store: options.store,
+      sessions: options.sessions ?? nativeCliSessions,
+      ...(options.credentials ? { credentials: options.credentials } : {}),
+      onSettled: () => this.kick(),
+    })
     this.expirationTimer = setInterval(() => this.kick(), 1000)
     this.expirationTimer.unref()
   }
@@ -63,6 +73,7 @@ export class LocalScheduler {
   recover(): void {
     this.inherited = recoverRuns(this.options.store)
     recoverSchedules(this.options.store)
+    this.compactions.recover()
     this.kick()
   }
 
@@ -79,6 +90,7 @@ export class LocalScheduler {
       refreshTeamProgress(this.options.store)
       advanceTeams(this.options.store)
       if (!this.options.schedulesHeld?.()) advanceSchedules(this.options)
+      this.compactions.advance()
       this.startQueued()
     } catch {
       this.faulted = true
@@ -180,9 +192,10 @@ export class LocalScheduler {
       }
       execution.controller.abort()
     }
-    await Promise.all(
-      [...this.active.values()].map((execution) => execution.finished),
-    )
+    await Promise.all([
+      this.compactions.shutdown(),
+      ...[...this.active.values()].map((execution) => execution.finished),
+    ])
     this.retryUnsettled()
     for (const run of store.list('runs', runSchema))
       if (run.status === 'queued') cancelQueuedRun(store, run.id)

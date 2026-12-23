@@ -18,7 +18,10 @@ export const isLocalDateTime = (value: string): boolean => {
   const match = value.match(LOCAL_DATE_TIME_PATTERN)
   if (!match) return false
 
-  const [year, month, day, hour, minute, second] = match.slice(1).map(Number)
+  const [year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0] = match
+    .slice(1)
+    .map(Number)
+
   const date = new Date(year, month - 1, day, hour, minute, second)
   return (
     date.getFullYear() === year &&

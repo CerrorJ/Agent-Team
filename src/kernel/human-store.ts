@@ -21,6 +21,16 @@ export class HumanStore {
       .map((row) => humanRequestSchema.parse(JSON.parse(String(row.data))))
   }
 
+  /** 每秒检查一次到期；只解析待处理的，不反复读取已有结论的方案原文。 */
+  pending(): HumanRequest[] {
+    return this.store.database
+      .prepare(
+        "SELECT data FROM human_requests WHERE status='pending' ORDER BY rowid",
+      )
+      .all()
+      .map((row) => humanRequestSchema.parse(JSON.parse(String(row.data))))
+  }
+
   add(request: HumanRequest): void {
     this.store.database
       .prepare(

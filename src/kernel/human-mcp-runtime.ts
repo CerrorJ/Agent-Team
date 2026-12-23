@@ -4,12 +4,15 @@ import type { Run } from './business-contracts.js'
 import type { TrustedAppTools } from '../cli/trusted-app-tools.js'
 
 export const runToolPolicy = (run: Run) => {
-  const appTools = humanMcpRuntime(run)
+  const server = humanMcpRuntime(run)
   return {
     permission: run.roleSnapshot.permission,
     humanRequests: run.roleSnapshot.cli === 'claude',
     teamDispatch: run.teamRound !== undefined,
-    ...(appTools ? { appTools } : {}),
+    ...(run.roleSnapshot.cli === 'claude'
+      ? { requestTools: run.appTools }
+      : {}),
+    ...(server ? { appTools: server } : {}),
   }
 }
 
@@ -27,8 +30,11 @@ export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
 
   if (!existsSync(script)) throw new Error('CAPABILITY_UNSUPPORTED')
 
-  // 只有主理人的执行会注册派活工具，成员不能再向下派活。
-  const role = run.teamRound === undefined ? [] : ['--team-lead']
+  // 只注册本次执行有权使用的工具：成员不能再向下派活，也不能管理定时任务。
+  const role = [
+    ...(run.teamRound === undefined ? [] : ['--team-lead']),
+    ...(run.appTools ?? []).map((tool) => `--tool=${tool}`),
+  ]
 
   const args = development
     ? [

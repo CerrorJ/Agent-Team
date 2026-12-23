@@ -5,8 +5,10 @@ import { runSchema, type Run } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { executionModel } from './model-runtime.js'
 import { DISPATCH_TOOL } from '../domain/team-dispatch.js'
+import { runSessionId } from './conversation-resume.js'
 import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
+import { runToolContext } from './run-tools.js'
 import { recordLiveCli } from './live-cli.js'
 
 /** 单段执行时限；对账也用它限定可归属后代的创建时间。 */
@@ -22,8 +24,7 @@ export const buildRunCliOptions = (input: {
 }): RunCliOptions => {
   const { store, run, controller, segmentId, runtime } = input
   const runId = run.id
-  // 人工请求的续接属于本次 Run 自己的会话，优先于对话来源的会话。
-  const sessionId = run.continuation?.sessionId ?? run.resume?.sessionId
+  const sessionId = runSessionId(run)
   return {
     ...runtime,
     cwd: run.workDirectory,
@@ -31,6 +32,7 @@ export const buildRunCliOptions = (input: {
     timeoutMs: segmentTimeoutMs,
     prompt:
       (run.continuation?.prompt ?? conversationPrompt(store, run)) +
+      runToolContext(run) +
       runSkillContext(run),
     ...(sessionId ? { sessionId } : {}),
     stopToolNames: [
@@ -43,6 +45,10 @@ export const buildRunCliOptions = (input: {
       ...(run.teamRound === undefined
         ? []
         : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
+      ...(run.appTools ?? []).flatMap((tool) => [
+        tool,
+        `mcp__agent_team__${tool}`,
+      ]),
     ],
     onEvent: (event) => {
       if (controller.signal.aborted) return

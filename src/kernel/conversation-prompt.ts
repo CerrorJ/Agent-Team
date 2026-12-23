@@ -7,6 +7,7 @@ import {
   type Task,
 } from './business-contracts.js'
 import { approvalBoundary, executionPrompt } from './run-prompt.js'
+import { historyContext } from './history-sessions.js'
 import { runInputContext } from './run-inputs.js'
 import {
   leadContext,
@@ -30,7 +31,7 @@ export const conversationPrompt = (store: WorkspaceStore, run: Run): string => {
 
   const message = followUp
     ? followUpMessage(store, followUp, run)
-    : executionPrompt(run) + runInputContext(store, run)
+    : executionPrompt(run) + runInputContext(store, run) + historyContext(run)
 
   return (
     message +

@@ -19,13 +19,17 @@ import { createTaskRun } from './run-commands.js'
 import { dispatchTarget, type TeamMember } from './team-roster.js'
 import { dispatchRefusal, dispatchReturn } from './team-prompts.js'
 import type { WorkspaceStore } from './workspace-store.js'
+import {
+  endSegmentWith,
+  segmentSession,
+  type SegmentSession,
+} from './run-continuation.js'
 
 /** 续接主理人时保留的最近会话标识；没有可靠会话就不能把结果交回去。 */
 interface LeadPause {
   store: WorkspaceStore
   run: Run
-  segmentId: string
-  sessionId: string
+  session: SegmentSession
 }
 
 /**
@@ -42,21 +46,8 @@ export const pauseForTeam = (input: {
   const request = requestedDispatch(result)
   if (!request) return false
 
-  const segment = store.database
-    .prepare(
-      'SELECT id,session_id FROM execution_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1',
-    )
-    .get(run.id)
-
-  const sessionId = result.sessionId ?? segment?.session_id
-  if (!segment || typeof sessionId !== 'string' || !sessionId)
-    throw new Error('HUMAN_SESSION_REQUIRED')
-  store.transaction(() =>
-    startDispatch(
-      { store, run, sessionId, segmentId: String(segment.id) },
-      request,
-    ),
-  )
+  const session = segmentSession(store, run, result)
+  store.transaction(() => startDispatch({ store, run, session }, request))
   return true
 }
 
@@ -74,12 +65,8 @@ const requestedDispatch = (result: CliRunResult): TeamDispatch | undefined => {
 }
 
 const startDispatch = (pause: LeadPause, request: TeamDispatch): void => {
-  const { store, run, sessionId, segmentId } = pause
-  store.database
-    .prepare(
-      "UPDATE execution_segments SET ended_at=?,status='ended',session_id=? WHERE id=?",
-    )
-    .run(new Date().toISOString(), sessionId, segmentId)
+  const { store, run, session } = pause
+  endSegmentWith(store, session)
   const round = (run.teamRound ?? 0) + 1
   assertExecutionTransition(run.status, 'waiting_team')
 

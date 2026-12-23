@@ -22,7 +22,7 @@ import type { CliExecutionPort } from './run-execution.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { BusinessCommand } from './business-contracts.js'
-import { resolveHumanRequest } from './human-commands.js'
+import { prepareHumanResolution } from './human-commands.js'
 import type { HumanActor } from './human-contracts.js'
 import { expireHumanRequests } from './human-expiration.js'
 import { FeishuStore } from './feishu-store.js'
@@ -31,6 +31,13 @@ import { SkillRuntime } from './skill-runtime.js'
 import type { SkillFetch } from './skill-download.js'
 import { updateTaskRunInput } from './task-run-input.js'
 import { archiveTask } from './task-archive.js'
+import { requestCompaction } from './context-compaction.js'
+import { nativeCliSessions, type CliSessionPort } from './cli-session-port.js'
+import { listHistorySessions } from './history-sessions.js'
+import type {
+  CliSessions,
+  CliSessionsInput,
+} from './conversation-session-contracts.js'
 
 export interface CommandOutcome {
   id: string
@@ -54,6 +61,7 @@ export class WorkspaceService {
       credentials?: CredentialResolver
       skillFetch?: SkillFetch
       silent?: boolean
+      sessions?: CliSessionPort
     },
   ) {
     this.ledger = new CommandLedger(options.store)
@@ -95,22 +103,20 @@ export class WorkspaceService {
 
     const operation =
       input.command.type === 'human.resolve'
-        ? () =>
-            resolveHumanRequest({
-              store: this.options.store,
-              command: input.command as Extract<
-                BusinessCommand,
-                { type: 'human.resolve' }
-              >,
-              actor,
-            })
+        ? prepareHumanResolution({
+            store: this.options.store,
+            command: input.command,
+            actor,
+          })
         : this.prepare(input.command, actor)
 
     const result = this.ledger.execute(input, () => ({
       ...operation(),
       status:
         input.command.type.startsWith('run.') ||
-        ['team.start', 'schedule.run'].includes(input.command.type)
+        ['team.start', 'schedule.run', 'task.compact'].includes(
+          input.command.type,
+        )
           ? ('accepted' as const)
           : ('completed' as const),
     }))
@@ -134,6 +140,12 @@ export class WorkspaceService {
     if (this.closing) throw new Error('KERNEL_STOPPED: 内核正在退出')
     if (this.silent) throw new Error('KERNEL_SILENT')
     if (this.restorePrepared) throw new Error('BACKUP_RESTART_REQUIRED')
+  }
+
+  /** 只读查询用户自己的 CLI 会话，不登记也不修改它们。 */
+  cliSessions(query: CliSessionsInput): Promise<CliSessions> {
+    const { store, sessions = nativeCliSessions } = this.options
+    return listHistorySessions({ store, sessions, query })
   }
 
   health(): KernelHealth {
@@ -207,9 +219,13 @@ export class WorkspaceService {
 
 /** 只有这些命令会产生新的执行；停止与对账在调度降级时仍须可用。 */
 const startsExecution = (command: BusinessCommand): boolean =>
-  ['run.start', 'run.retry', 'team.start', 'schedule.run'].includes(
-    command.type,
-  )
+  [
+    'run.start',
+    'run.retry',
+    'team.start',
+    'schedule.run',
+    'task.compact',
+  ].includes(command.type)
 
 /** 只修正已有记录、不产生新执行的命令。 */
 type RecordCommand = Extract<
@@ -218,6 +234,7 @@ type RecordCommand = Extract<
     type:
       | 'task.archive'
       | 'task.updateRunInput'
+      | 'task.compact'
       | 'run.reconcile'
       | 'project.confirmDirectory'
   }
@@ -227,6 +244,7 @@ const isRecordCommand = (command: BusinessCommand): command is RecordCommand =>
   [
     'task.archive',
     'task.updateRunInput',
+    'task.compact',
     'run.reconcile',
     'project.confirmDirectory',
   ].includes(command.type)
@@ -241,6 +259,8 @@ const prepareRecordCommand = (
       return () => archiveTask(store, command)
     case 'task.updateRunInput':
       return () => updateTaskRunInput(store, command)
+    case 'task.compact':
+      return () => requestCompaction(store, command)
     case 'run.reconcile':
       return prepareRunReconcile({ store, command, actor })
     case 'project.confirmDirectory':

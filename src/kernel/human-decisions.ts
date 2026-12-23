@@ -3,6 +3,7 @@ import type {
   HumanDecision,
   HumanRequest,
 } from './human-contracts.js'
+import { specRevisionPrompt } from './spec-approval.js'
 
 /** 回答必须覆盖本次请求的确切题目，推荐项不能自动当作用户答案。 */
 export const assertHumanDecision = (
@@ -53,5 +54,7 @@ const formatContinuation = (request: HumanRequest): string => {
   if (!response) throw new Error('HUMAN_DECISION_INVALID')
   if (response.decision === 'answered')
     return `本次澄清的所有者回答：\n${JSON.stringify(response.answers)}\n按这些回答继续当前任务。不要修改已有配置快照。`
+  if (response.decision === 'rejected')
+    return specRevisionPrompt(response.reason)
   return `所有者已确认本次${request.payload.kind === 'operation' ? '单次操作请求' : '方案'}，请求摘要 ${request.digest}。\n${JSON.stringify(request.payload)}\n仅本请求有效，原工具权限保持；不要把本次确认当作其他操作的授权。继续当前任务。`
 }

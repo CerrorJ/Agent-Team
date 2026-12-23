@@ -13,6 +13,8 @@ const metadataSchema = z
     compatibility: z.string().max(500).optional(),
     metadata: z.record(z.string(), z.string()).optional(),
     'allowed-tools': z.string().max(2000).optional(),
+    // 只影响 CLI 自动触发；本次执行的技能由固定清单明确给出，不依赖自动触发。
+    'disable-model-invocation': z.boolean().optional(),
   })
   .strict()
 

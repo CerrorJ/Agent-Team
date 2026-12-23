@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { historySessionSchema } from './conversation-session-contracts.js'
 import { taskEngineSchema } from './task-engine-contracts.js'
 import { requirementRefSchema } from './product-contracts.js'
 import { configurationFingerprintSchema } from './preflight-fingerprint.js'
@@ -62,6 +63,8 @@ export const teamCommandSchemas = [
       maxRounds: teamRoundsSchema.optional(),
       engine: taskEngineSchema.optional(),
       requirementRef: requirementRefSchema.nullable().optional(),
+      /** 由主理人接上的历史会话。 */
+      historySession: historySessionSchema.optional(),
     })
     .strict(),
   z

@@ -17,4 +17,12 @@ test('桌面 Codex 明确权限，不绕过沙箱，也不生成旧服务 MCP �
   const resumed = adapter.buildResumeArgs('继续', 'abc-session', 'stdin')
   assert.ok(resumed.includes('resume'))
   assert.ok(resumed.includes('abc-session'))
+
+  // 登录账号连接的云端应用不受沙箱限制，每种启动方式都要关闭。
+  for (const args of [
+    adapter.buildArgs('测试', 'stdin'),
+    resumed,
+    adapter.buildCompactPlan('abc-session').args,
+  ])
+    assert.equal(args[args.indexOf('features.apps=false') - 1], '-c')
 })

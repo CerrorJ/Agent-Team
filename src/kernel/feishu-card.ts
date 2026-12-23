@@ -52,16 +52,11 @@ const requestElements = (
 ): unknown[] => {
   if (!request) return []
 
-  const summary =
-    request.payload.kind === 'clarification'
-      ? `${request.payload.request.title}\n${request.payload.request.intro}`
-      : request.payload.kind === 'plan'
-        ? `${request.payload.title}\n${request.payload.summary}`
-        : `${request.payload.request.operation}\n${request.payload.request.detail}\n影响：${request.payload.request.impact}\n回滚：${request.payload.request.rollback}`
+  const summary = payloadSummary(request.payload)
 
   const content: unknown[] = [
     paragraph(
-      `${summary}\n请求状态：${request.status}\n有效期：${request.expiresAt}`,
+      `${summary.slice(0, 3500)}\n请求状态：${request.status}\n有效期：${request.expiresAt}`,
     ),
   ]
 
@@ -80,12 +75,42 @@ const requestElements = (
     tag: 'form',
     name: 'reject_request',
     elements: [
-      inputField('reason', '拒绝原因（必填）'),
+      inputField(
+        'reason',
+        request.payload.kind === 'spec'
+          ? '修改意见（必填）'
+          : '拒绝原因（必填）',
+      ),
       button(request, bindingVersion, 'rejected', bindingId),
     ],
   })
   return content
 }
+
+const payloadSummary = (payload: HumanRequest['payload']): string => {
+  switch (payload.kind) {
+    case 'clarification':
+      return `${payload.request.title}\n${payload.request.intro}`
+    case 'plan':
+      return `${payload.title}\n${payload.summary}`
+    case 'spec':
+      return specSummary(payload)
+    case 'operation':
+      return `${payload.request.operation}\n${payload.request.detail}\n影响：${payload.request.impact}\n回滚：${payload.request.rollback}`
+  }
+}
+
+/** 飞书里看不到本机文件，原文随卡片一起给出；放不下时按超长内容处理，只能到桌面确认。 */
+const specSummary = (
+  payload: Extract<HumanRequest['payload'], { kind: 'spec' }>,
+): string =>
+  [
+    `产品方案：${payload.title}`,
+    payload.summary,
+    ...[payload.spec, ...payload.tickets].map(
+      (document) => `【${document.path}】\n${document.content}`,
+    ),
+  ].join('\n\n')
 
 const answerForm = (
   request: HumanRequest,
@@ -128,13 +153,7 @@ const button = (
   name: `decision_${decision}`,
   form_action_type: 'submit',
   type: 'default',
-  text: text(
-    decision === 'rejected'
-      ? '拒绝并结束'
-      : decision === 'answered'
-        ? '提交回答并继续'
-        : '确认本次请求',
-  ),
+  text: text(buttonLabel(request, decision)),
   behaviors: [
     {
       type: 'callback',
@@ -149,3 +168,13 @@ const button = (
     },
   ],
 })
+
+const buttonLabel = (
+  request: HumanRequest,
+  decision: 'approved' | 'rejected' | 'answered',
+): string => {
+  const spec = request.payload.kind === 'spec'
+  if (decision === 'answered') return '提交回答并继续'
+  if (decision === 'rejected') return spec ? '要求修改' : '拒绝并结束'
+  return spec ? '确认方案' : '确认本次请求'
+}

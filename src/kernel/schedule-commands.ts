@@ -22,11 +22,13 @@ export const prepareScheduleCommand = (input: {
   store: WorkspaceStore
   command: ScheduleCommand
   dataDirectory: string
+  /** 仅在对话中创建时由内核传入，不接受客户端填写。 */
+  sourceTaskId?: string
 }): (() => { id: string }) => {
-  const { store, command, dataDirectory } = input
+  const { store, command, dataDirectory, sourceTaskId } = input
   switch (command.type) {
     case 'schedule.save':
-      return () => saveSchedule(store, command)
+      return () => saveSchedule(store, command, sourceTaskId)
     case 'schedule.setStatus':
       return () => setStatus(store, command)
     case 'schedule.delete':
@@ -50,7 +52,11 @@ const current = (
   return schedule
 }
 
-const saveSchedule = (store: WorkspaceStore, command: Save) => {
+const saveSchedule = (
+  store: WorkspaceStore,
+  command: Save,
+  sourceTaskId: string | undefined,
+) => {
   assertTarget(store, command)
   const schedules = new ScheduleStore(store)
   const now = new Date()
@@ -66,6 +72,7 @@ const saveSchedule = (store: WorkspaceStore, command: Save) => {
       nextRunAt: requireOccurrence(fields.rule, now),
       lastRunAt: null,
       taskId: null,
+      ...(sourceTaskId ? { sourceTaskId } : {}),
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     }
@@ -82,6 +89,7 @@ const saveSchedule = (store: WorkspaceStore, command: Save) => {
     version: previous.version + 1,
     lastRunAt: previous.lastRunAt,
     taskId: sameConversation(previous, command) ? previous.taskId : null,
+    ...(previous.sourceTaskId ? { sourceTaskId: previous.sourceTaskId } : {}),
     createdAt: previous.createdAt,
     updatedAt: now.toISOString(),
   })

@@ -8,6 +8,7 @@ import {
   type Task,
 } from './business-contracts.js'
 import { inspectProjectRegistration } from './git-workspace.js'
+import { assertHistorySession } from './history-sessions.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
@@ -158,10 +159,14 @@ export const createTask = (
     acceptanceCriteria: command.acceptanceCriteria,
     requirementRef: command.requirementRef ?? null,
     engine: resolveTaskEngine(store, role, command.engine),
+    ...(command.historySession
+      ? { historySession: command.historySession }
+      : {}),
     status: 'ready',
     createdAt: new Date().toISOString(),
   }
 
+  assertHistorySession(store, task)
   store.addTask(task)
   return { id: task.id }
 }

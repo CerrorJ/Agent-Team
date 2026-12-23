@@ -84,6 +84,12 @@ test('SKILL YAML按规范读取多行描述，拒绝重复字段、别名与目�
     ],
     'Bash(*)',
   )
+  assert.equal(
+    parse(
+      'name: test-skill\ndescription: hello\ndisable-model-invocation: true',
+    )['disable-model-invocation'],
+    true,
+  )
   for (const body of [
     'name: other\ndescription: test',
     'name: test-skill\nname: test-skill\ndescription: test',

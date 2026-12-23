@@ -56,6 +56,18 @@ const messages: Record<string, string> = {
   PROVIDER_CONFIG_INVALID: '模型名称或服务地址不可用，请检查模型配置',
   PROVIDER_UNAVAILABLE: '模型服务暂时不可用，请稍后重试',
   SCHEDULE_RULE_INVALID: '执行时间的写法无效，或不会再触发，请检查后重试',
+  TOOL_ROUND_LIMIT: '本次执行反复提交系统请求而没有结束，已停止；可以重新执行',
+  SPEC_SUBMISSION_MISSING:
+    '产品方案写完后没有提交确认，提醒后仍未提交；可以重新执行',
+  SPEC_SUBMISSION_INVALID:
+    '提交的产品方案缺少文件或路径不对，提醒后仍未改正；可以重新执行',
+  COMPACTION_RUNNING: '正在整理上下文，完成后再继续',
+  COMPACTION_SESSION_MISSING: '这段对话还没有可以整理的会话，请先发送一条消息',
+  CLI_HISTORY_UNAVAILABLE:
+    '无法读取 CLI 的历史会话，请确认 CLI 已安装并登录后重试',
+  HISTORY_SESSION_IN_USE: '这段历史会话已在另一个对话中继续',
+  HISTORY_MODEL_UNSUPPORTED:
+    '历史会话只能使用 CLI 自身的登录继续，请改用默认模型服务',
   SCHEDULE_TIME_PAST: '执行时间已过，请选择之后的时间',
   TEAM_PLAN_INVALID: '团队计划包含重复或无效的子任务引用',
   TEAM_DEPENDENCY_CYCLE: '子任务不能形成循环依赖',

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import {
   controlledCodexArgs,
+  withoutCloudApps,
+  providerArgs,
   type ControlledCodexPolicy,
 } from './controlled-codex.js'
 import { extractProviderErrorDetails } from '../core/provider-error.js'
@@ -159,10 +161,15 @@ const appToolEnd = (id: string, item: Record<string, unknown>): CliEvent => {
     toolUseId: id,
     failed:
       item.status !== 'completed' ||
-      (item.error !== undefined && item.error !== null),
+      (item.error !== undefined && item.error !== null) ||
+      reportsToolError(item.result),
     ...(input !== undefined && input !== null ? { input } : {}),
   }
 }
+
+/** 工具自己判定参数不合规时以 isError 回执，条目状态仍可能是 completed。 */
+const reportsToolError = (result: unknown): boolean =>
+  isRecord(result) && (result.isError === true || result.is_error === true)
 
 const parseStats = (usage: unknown): CliRunStats | undefined => {
   if (!isRecord(usage)) return undefined
@@ -305,10 +312,17 @@ export class CodexAdapter implements CliAdapter {
 
   // exec 模式没有压缩指令，压缩只能通过 app-server 的 JSON-RPC 通道发起（thread/compact/start）
   buildCompactPlan(sessionId: string) {
+    const baseUrl = this.controlledPolicy?.providerBaseUrl
     return {
       protocol: 'codex-app-server' as const,
       command: this.command,
-      args: ['app-server', '--stdio'],
+      // 自定义模型服务只存在于命令行参数里，缺少它会话无法打开。
+      args: [
+        ...(this.controlledPolicy ? withoutCloudApps : []),
+        ...(baseUrl ? providerArgs(baseUrl) : []),
+        'app-server',
+        '--stdio',
+      ],
       sessionId,
     }
   }
