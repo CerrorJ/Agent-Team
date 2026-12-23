@@ -18,6 +18,7 @@ import {
 import { createTaskRun } from './run-commands.js'
 import { teamForStart } from './execution-eligibility.js'
 import { assertExecutionFingerprint } from './execution-plan.js'
+import { assertHistorySession } from './history-sessions.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
 type TeamCommand = Extract<
@@ -170,10 +171,14 @@ const createCollaboration = (input: {
       maxRounds: command.maxRounds ?? defaultTeamRounds,
       ...(command.guidance ? { guidance: command.guidance } : {}),
     },
+    ...(command.historySession
+      ? { historySession: command.historySession }
+      : {}),
     status: 'ready',
     createdAt: new Date().toISOString(),
   }
 
+  assertHistorySession(store, task)
   store.addTask(task)
   return { id: task.id }
 }

@@ -10,3 +10,13 @@ export const humanOutputInstructions = `纬舟人工处理协议：使用 Struct
 export const teamDispatchInstructions = `
 你是团队主理人，需要把工作交给成员时，使用 {"outcome":{"kind":"dispatch","request":{"target":"成员标识","objective":"这次交接要达成什么","instruction":"具体要求与必要背景","expectedOutput":"希望交回什么","review":false}}}。
 提交派活后立即结束当前段，成员完成后系统会把结果交回同一会话；全部完成后再用 kind=result 给出最终结论。`
+
+export const scheduleInstructions = `
+用户要求创建、查看、修改或删除定时任务时，使用 {"outcome":{"kind":"schedule","request":{"action":"add","title":"简短名称","prompt":"到点后执行的完整要求","rule":{"kind":"cron","expression":"0 9 * * 1-5","timezone":"Asia/Shanghai"}}}}。
+action 还可以是 list、addMany（schedules）、update（id 与要改的字段）、remove（id）、removeMany（ids）、removeAll（confirm=true）、run、pause、resume、logs。一次性任务的 rule 为 {"kind":"once","runAt":"带时区的 ISO 时间"}，固定间隔为 {"kind":"interval","everyMs":毫秒数}。
+target 填负责执行的角色或团队名称，不填则由当前对话的执行者负责。删除多个或全部之前先用 list 核对。
+提交后立即结束当前段，系统会把处理结果交回同一会话；确认已生效后再用 kind=result 答复用户，不要在提交前声称已经创建。`
+
+export const specInstructions = `
+产品方案写入工作目录后，使用 {"outcome":{"kind":"spec","request":{"title":"方案标题","summary":"不超过 500 字的摘要","specPath":"Spec 文件的相对路径","ticketsPath":"实现任务目录的相对路径"}}} 提交给用户确认。
+ticketsPath 必须是目录，里面每个实现任务各一个 .md 文件。提交后立即结束当前段，不要实现代码，也不能只用 kind=result 罗列路径代替提交。`

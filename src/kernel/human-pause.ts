@@ -9,6 +9,11 @@ import {
 import { HumanStore } from './human-store.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { assertExecutionTransition } from '../domain/run-state.js'
+import {
+  endSegmentWith,
+  segmentSession,
+  type SegmentSession,
+} from './run-continuation.js'
 
 /** CLI 进程已确认结束才发布可处理请求；停止失败仍走 STATE_UNCERTAIN，不允许提前批准。 */
 export const pauseForHuman = (input: {
@@ -22,37 +27,35 @@ export const pauseForHuman = (input: {
   const run = store.get('runs', input.runId, runSchema)
   if (run.status === 'stopping') return false
 
-  const segment = store.database
-    .prepare(
-      'SELECT id,session_id FROM execution_segments WHERE run_id=? ORDER BY rowid DESC LIMIT 1',
-    )
-    .get(run.id)
-
-  const sessionId = input.result.sessionId ?? segment?.session_id
-  if (!segment || typeof sessionId !== 'string' || !sessionId)
-    throw new Error('HUMAN_SESSION_REQUIRED')
-  const request = createRequest(run, String(segment.id), payload)
-  store.transaction(() => {
-    const status =
-      payload.kind === 'clarification' ? 'waiting_input' : 'waiting_approval'
-
-    assertExecutionTransition(run.status, status)
-    store.database
-      .prepare(
-        "UPDATE execution_segments SET ended_at=?,status='ended',session_id=? WHERE id=?",
-      )
-      .run(new Date().toISOString(), sessionId, String(segment.id))
-    new HumanStore(store).add(request)
-    store.updateRun({
-      ...run,
-      version: run.version + 1,
-      status,
-      processState: 'confirmed_ended',
-      pendingHumanRequestId: request.id,
-      continuation: null,
-    })
-  })
+  const session = segmentSession(store, run, input.result)
+  store.transaction(() => publishHumanRequest({ store, run, session, payload }))
   return true
+}
+
+/** 登记请求并让执行进入等待；由调用方提供事务。 */
+export const publishHumanRequest = (input: {
+  store: WorkspaceStore
+  run: Run
+  session: SegmentSession
+  payload: HumanPayload
+}): void => {
+  const { store, run, session, payload } = input
+  const request = createRequest(run, session.segmentId, payload)
+
+  const status =
+    payload.kind === 'clarification' ? 'waiting_input' : 'waiting_approval'
+
+  assertExecutionTransition(run.status, status)
+  endSegmentWith(store, session)
+  new HumanStore(store).add(request)
+  store.updateRun({
+    ...run,
+    version: run.version + 1,
+    status,
+    processState: 'confirmed_ended',
+    pendingHumanRequestId: request.id,
+    continuation: null,
+  })
 }
 
 const createRequest = (
@@ -60,10 +63,7 @@ const createRequest = (
   segmentId: string,
   payload: HumanPayload,
 ): HumanRequest => {
-  const timeout =
-    payload.kind === 'operation'
-      ? (payload.request.timeoutSeconds ?? 300)
-      : 86400
+  const timeout = requestTimeout(payload)
 
   return {
     id: randomUUID(),
@@ -84,6 +84,12 @@ const createRequest = (
     actor: null,
     resolutionReason: null,
   }
+}
+
+/** 产品方案往往要细读和讨论；Agent-Team 不设期限，这里取一个月。 */
+const requestTimeout = (payload: HumanPayload): number => {
+  if (payload.kind === 'operation') return payload.request.timeoutSeconds ?? 300
+  return payload.kind === 'spec' ? 30 * 86400 : 86400
 }
 
 const findHumanPayload = (result: CliRunResult): HumanPayload | undefined => {

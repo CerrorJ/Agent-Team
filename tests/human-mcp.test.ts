@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { humanMcpRuntime } from '../src/kernel/human-mcp-runtime.js'
+import { ownedTempDirectory } from './helpers/owned-temp-directory.js'
 import { workspaceFixture } from './helpers/run-fixture.js'
 
 test('受信MCP真实子进程只注册三个人工请求，回执不冒充批准', async () => {
@@ -117,5 +120,68 @@ test('只有主理人的执行注册派活工具，回执不冒充已完成', as
     assert.match(JSON.stringify(accepted.content), /等待成员结果交回/)
   } finally {
     await client.close()
+  }
+})
+
+test('定时任务与产品方案工具只按本次执行的授权注册，参数不合规时当场退回', async () => {
+  const { database, run } = workspaceFixture()
+
+  const runtime = humanMcpRuntime({
+    ...run,
+    appTools: ['schedule_manage', 'request_spec_approval'],
+  })!
+
+  assert.equal(
+    humanMcpRuntime(run)!.args.some((value) => value.startsWith('--tool=')),
+    false,
+  )
+  database.close()
+  const temporary = ownedTempDirectory('linepin-mcp-tools-')
+  const client = new Client({ name: 'weftpilot-test', version: '1' })
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: runtime.command,
+        args: runtime.args,
+        cwd: temporary.directory,
+        stderr: 'pipe',
+        env: { NODE_OPTIONS: '' },
+      }),
+    )
+    const { tools } = await client.listTools()
+    const schedule = tools.find((item) => item.name === 'schedule_manage')
+    // 工具协议只识别顶层对象字段，缺失时模型看不到任何参数。
+    assert.ok(schedule?.inputSchema.properties?.rule)
+
+    const call = async (name: string, input: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: input })
+      return { failed: !!result.isError, text: JSON.stringify(result.content) }
+    }
+
+    const refused = await call('schedule_manage', { action: 'add' })
+    assert.equal(refused.failed, true)
+    assert.match(refused.text, /prompt/)
+    assert.equal(
+      (await call('schedule_manage', { action: 'list' })).failed,
+      false,
+    )
+
+    const spec = {
+      title: '方案',
+      summary: '摘要',
+      specPath: 'spec.md',
+      ticketsPath: 'tickets',
+    }
+
+    const missing = await call('request_spec_approval', spec)
+    assert.equal(missing.failed, true)
+    assert.match(missing.text, /尚未完整写入/)
+    mkdirSync(join(temporary.directory, 'tickets'))
+    writeFileSync(join(temporary.directory, 'spec.md'), '方案')
+    writeFileSync(join(temporary.directory, 'tickets/1.md'), '任务')
+    assert.equal((await call('request_spec_approval', spec)).failed, false)
+  } finally {
+    await client.close()
+    temporary.remove()
   }
 })

@@ -14,10 +14,13 @@ import type { ProcessEvidence } from './run-process-evidence.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { pauseForHuman } from './human-pause.js'
 import { pauseForTeam } from './team-dispatch.js'
+import { pauseForSchedule } from './schedule-requests.js'
+import { pauseForSpec } from './spec-requests.js'
 
 interface RunOutcome {
   store: WorkspaceStore
   runId: string
+  dataDirectory?: string
   result?: CliRunResult
   failureCode?: string
 }
@@ -33,20 +36,7 @@ export const finishRun = (input: RunOutcome): void => {
     markUncertain(input.store, current)
     return
   }
-  if (
-    input.result &&
-    pauseForHuman({
-      store: input.store,
-      runId: input.runId,
-      result: input.result,
-    })
-  )
-    return
-  if (
-    input.result &&
-    pauseForTeam({ ...input, run: current, result: input.result })
-  )
-    return
+  if (input.result && pauseForRequest(input, current, input.result)) return
   const stopped = current.status === 'stopping'
 
   const delivery =
@@ -54,6 +44,21 @@ export const finishRun = (input: RunOutcome): void => {
 
   input.store.transaction(() =>
     persistOutcome({ ...input, current, stopped, delivery }),
+  )
+}
+
+/** 依次处理人工请求、定时任务、派活和产品方案；都没有才算本次执行结束。 */
+const pauseForRequest = (
+  input: RunOutcome,
+  run: Run,
+  result: CliRunResult,
+): boolean => {
+  const { store, runId, dataDirectory = '' } = input
+  return (
+    pauseForHuman({ store, runId, result }) ||
+    pauseForSchedule({ store, run, result, dataDirectory }) ||
+    pauseForTeam({ store, run, result }) ||
+    pauseForSpec({ store, run, result })
   )
 }
 
@@ -89,7 +94,7 @@ const persistOutcome = (input: PreparedOutcome): void => {
 }
 
 /** 团队由主理人在内部验收，成员结果与最终交付都不等待用户；单人对话仍由用户验收。 */
-const completedStatus = (task: Task, run: Run): Task['status'] => {
+export const completedStatus = (task: Task, run: Run): Task['status'] => {
   const sent = new Set(run.supplementSnapshot?.map((entry) => entry.id))
   const waiting = task.supplements?.some((entry) => !sent.has(entry.id))
   // 执行期间收到的消息还没处理，对话仍待继续；固定分工的子任务须先验收。

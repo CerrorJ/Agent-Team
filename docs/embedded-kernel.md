@@ -42,3 +42,5 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.23.0 对话续接、角色与 CLI 分离、自主协作和按目录并发，见[桌面对话与自主协作](desktop-conversations.md)。角色试运行命令已移除，上文关于试运行、启用门禁和同项目单写者的描述只适用于更早版本。数据版本升为 15。
 
 0.24.0 新增定时任务，见[桌面定时任务](desktop-schedules.md)。能力名 `schedules`，数据版本升为 16，只新增 `schedules` 与 `schedule_runs` 两张表。
+
+0.25.0 新增对话中管理定时任务、产品方案确认、整理上下文和从历史 CLI 会话继续，见[桌面对话工具与会话管理](desktop-agent-tools.md)。能力名 `agent-schedules`、`product-spec`、`context-compaction`、`cli-history`，数据版本升为 17。受控 Codex 执行不再加载登录账号的云端应用。

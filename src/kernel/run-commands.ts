@@ -15,6 +15,8 @@ import {
 } from './run-workspace.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { captureBusinessConfiguration } from './run-snapshots.js'
+import { captureHistorySession } from './history-sessions.js'
+import { captureRunTools } from './run-tools.js'
 import { assertTaskCanStart, taskForStart } from './execution-eligibility.js'
 import { retryFeedback } from './run-feedback.js'
 import { assertExecutionFingerprint } from './execution-plan.js'
@@ -88,8 +90,8 @@ export const createTaskRun = (input: {
     retryOfRunId: previous.at(-1)?.id ?? null,
     status: 'queued',
     ...configuration,
-    purpose: 'task',
     ...originFields(task, input.scheduledFor),
+    ...sessionFields({ store, task, previous }, configuration.roleSnapshot),
     baselineCommit: input.baselineCommit,
     feedbackSnapshot: retryFeedback(store, previous.at(-1)),
     ...plannedRunWorkspace({
@@ -119,9 +121,19 @@ export const createTaskRun = (input: {
 const originFields = (
   task: Task,
   scheduledFor: string | undefined,
-): Pick<Run, 'teamRound' | 'scheduledFor'> => ({
+): Pick<Run, 'purpose' | 'teamRound' | 'scheduledFor'> => ({
+  purpose: 'task',
   ...(task.collaboration ? { teamRound: 0 } : {}),
   ...(scheduledFor ? { scheduledFor } : {}),
+})
+
+/** 工具权限与历史会话随本次执行固定，之后修改角色不影响它。 */
+const sessionFields = (
+  input: { store: WorkspaceStore; task: Task; previous: Run[] },
+  role: Run['roleSnapshot'],
+): Pick<Run, 'appTools' | 'historySessionId'> => ({
+  ...captureRunTools(input.store, input.task, role),
+  ...captureHistorySession(input.store, input.task, input.previous),
 })
 
 const resumeFields = (

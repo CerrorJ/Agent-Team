@@ -8,9 +8,8 @@ export const expireHumanRequests = (
   now = Date.now(),
 ): void => {
   const humans = new HumanStore(store)
-  for (const request of humans.list()) {
-    if (request.status !== 'pending' || Date.parse(request.expiresAt) > now)
-      continue
+  for (const request of humans.pending()) {
+    if (Date.parse(request.expiresAt) > now) continue
     store.transaction(() => {
       const run = currentWaitingRun(store, request)
       humans.update({

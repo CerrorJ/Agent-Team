@@ -101,6 +101,8 @@ const migrations: readonly SchemaMigration[] = [
   { version: 14, apply: initializeProjectFeishuSchema },
   { version: 15, apply: initializeTeamSchema },
   { version: 16, apply: initializeScheduleSchema },
+  // v17 扩展 Run、任务、人工请求与定时任务 JSON（应用工具、上下文整理、历史会话、产品方案）。
+  contractGate(17),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

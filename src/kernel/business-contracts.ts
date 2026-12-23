@@ -21,6 +21,10 @@ import {
 } from './feishu-contracts.js'
 import { skillCommandSchemas, skillReferenceSchema } from './skill-contracts.js'
 import { taskUpdateRunInputSchema } from './task-run-input-contracts.js'
+import {
+  historySessionSchema,
+  taskCompactCommandSchema,
+} from './conversation-session-contracts.js'
 import { scheduleCommandSchemas } from './schedule-contracts.js'
 
 export * from './workspace-objects.js'
@@ -74,8 +78,10 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
       acceptanceCriteria: longText,
       requirementRef: requirementRefSchema.nullable().optional(),
       engine: taskEngineSchema.optional(),
+      historySession: historySessionSchema.optional(),
     })
     .strict(),
+  taskCompactCommandSchema,
   z
     .object({
       type: z.literal('task.archive'),

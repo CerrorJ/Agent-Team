@@ -12,6 +12,9 @@ const REQUEST_TIMEOUT_MS = 15_000
 export interface ListNativeCliSessionsOptions {
   adapter: CliAdapter
   cwd: string
+  limit?: number
+  // Codex 默认只列出当前配置所用服务的会话；需要自行判断能否续接时列出全部
+  allProviders?: boolean
 }
 
 interface JsonMessage {
@@ -52,20 +55,54 @@ const claudeProjectDirectory = (configDir: string, cwd: string): string => {
   return join(configDir, 'projects', key)
 }
 
+interface SessionFile {
+  filePath: string
+  metadata: { size: number; mtime: Date }
+}
+
+// 长会话可达上百 MB：标识和首条消息在开头，标题在末尾，只读两端即可，被截断的行按无效 JSON 跳过
+const SESSION_EDGE_BYTES = 1024 * 1024
+
+const sessionLines = async function* (filePath: string, size: number) {
+  const ranges =
+    size <= SESSION_EDGE_BYTES * 2
+      ? [{}]
+      : [{ end: SESSION_EDGE_BYTES }, { start: size - SESSION_EDGE_BYTES }]
+
+  for (const range of ranges)
+    yield* createInterface({ input: createReadStream(filePath, range) })
+}
+
+const sessionFiles = async (
+  directory: string,
+  names: string[],
+): Promise<SessionFile[]> => {
+  const files = await Promise.all(
+    names.map(async (name) => {
+      const filePath = join(directory, name)
+      return { filePath, metadata: await stat(filePath) }
+    }),
+  )
+
+  return files.sort(
+    (left, right) =>
+      right.metadata.mtime.getTime() - left.metadata.mtime.getTime(),
+  )
+}
+
 // 逐行扫一份会话 JSONL，提取会话 ID、标题（ai-title > last-prompt > 首条用户消息）和文件修改时间。
 // 会话文件按项目目录存放但仍可能串目录，所以必须校验记录里的 cwd 与目标一致，串目录的直接丢弃。
 const readClaudeSession = async (
-  filePath: string,
+  { filePath, metadata }: SessionFile,
   expectedCwd: string,
 ): Promise<CliSessionSummary | undefined> => {
-  const lines = createInterface({ input: createReadStream(filePath) })
   let sessionId: string | undefined
   let observedCwd: string | undefined
   let firstPrompt: string | undefined
   let lastPrompt: string | undefined
   let title: string | undefined
 
-  for await (const line of lines) {
+  for await (const line of sessionLines(filePath, metadata.size)) {
     let row: unknown
     try {
       row = JSON.parse(line)
@@ -85,7 +122,6 @@ const readClaudeSession = async (
   }
 
   if (!sessionId || observedCwd !== expectedCwd) return undefined
-  const metadata = await stat(filePath)
   return {
     id: sessionId,
     title: title ?? lastPrompt ?? firstPrompt ?? '未命名会话',
@@ -107,16 +143,19 @@ const listClaudeSessions = async (
     throw error
   }
 
-  const sessions = await Promise.all(
-    names
-      .filter((name) => name.endsWith('.jsonl'))
-      .map((name) => readClaudeSession(join(projectDir, name), options.cwd)),
+  const files = await sessionFiles(
+    projectDir,
+    names.filter((name) => name.endsWith('.jsonl')),
   )
 
+  // 从最近的开始读，够数即止，不必扫完整个项目的历史
+  const sessions: CliSessionSummary[] = []
+  for (const file of files) {
+    if (sessions.length >= (options.limit ?? SESSION_LIMIT)) break
+    const session = await readClaudeSession(file, options.cwd)
+    if (session) sessions.push(session)
+  }
   return sessions
-    .filter((session): session is CliSessionSummary => session !== undefined)
-    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-    .slice(0, SESSION_LIMIT)
 }
 
 const protocolError = (message: JsonMessage): string | undefined => {
@@ -186,7 +225,8 @@ const listCodexSessions = (
           method: 'thread/list',
           params: {
             cwd: options.cwd,
-            limit: SESSION_LIMIT,
+            limit: options.limit ?? SESSION_LIMIT,
+            ...(options.allProviders ? { modelProviders: [] } : {}),
             sortKey: 'updated_at',
             sortDirection: 'desc',
             sourceKinds: ['cli', 'vscode', 'exec', 'appServer'],
@@ -217,6 +257,9 @@ const listCodexSessions = (
                 shortText(thread.preview) ??
                 '未命名会话',
               updatedAt,
+              ...(typeof thread.modelProvider === 'string'
+                ? { provider: thread.modelProvider }
+                : {}),
             },
           ]
         }),

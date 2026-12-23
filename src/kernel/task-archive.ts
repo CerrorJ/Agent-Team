@@ -28,6 +28,18 @@ export const archiveTask = (store: WorkspaceStore, command: ArchiveTask) => {
         ]
       : [task]
 
+  assertGroupIdle(store, group)
+
+  const archivedAt = new Date().toISOString()
+  for (const item of group)
+    store.updateTask({ ...item, version: item.version + 1, archivedAt })
+  return { id: task.id }
+}
+
+/** 仍有执行或上下文整理在进行时不能归档，否则没有入口能停止它。 */
+const assertGroupIdle = (store: WorkspaceStore, group: Task[]): void => {
+  if (group.some((item) => item.compaction?.status === 'running'))
+    throw new Error('COMPACTION_RUNNING')
   const ids = new Set(group.map((item) => item.id))
   for (const run of store.list('runs', runSchema)) {
     if (!ids.has(run.taskId)) continue
@@ -36,11 +48,6 @@ export const archiveTask = (store: WorkspaceStore, command: ArchiveTask) => {
       processState: run.processState,
     })
   }
-
-  const archivedAt = new Date().toISOString()
-  for (const item of group)
-    store.updateTask({ ...item, version: item.version + 1, archivedAt })
-  return { id: task.id }
 }
 
 export const assertTaskNotArchived = (task: Task): void => {

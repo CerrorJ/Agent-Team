@@ -15,7 +15,9 @@ export type ExecutionState =
 const transitions: Record<ExecutionState, readonly ExecutionState[]> = {
   queued: ['preparing', 'cancelled', 'failed'],
   preparing: ['running', 'stopping', 'failed'],
+  // 应用工具的结果由内核处理完就交回同一会话，期间不等待任何人。
   running: [
+    'queued',
     'stopping',
     'waiting_input',
     'waiting_approval',
@@ -24,7 +26,8 @@ const transitions: Record<ExecutionState, readonly ExecutionState[]> = {
     'failed',
   ],
   waiting_input: ['queued', 'stopped', 'failed'],
-  waiting_approval: ['queued', 'stopped', 'failed'],
+  // 产品方案由用户确认后即完成，不再回到 CLI。
+  waiting_approval: ['queued', 'succeeded', 'stopped', 'failed'],
   waiting_team: ['queued', 'stopped', 'failed'],
   stopping: ['stopped', 'failed'],
   stopped: [],

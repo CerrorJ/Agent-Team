@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
 import type { CliAdapter, CliCompactPlan } from './types.js'
+import { cliEnvironment } from './execution-environment.js'
 import { killCli, spawnCli } from './spawn-cli.js'
 import { armTimeout, envTimeoutMs } from './timeout.js'
 
@@ -14,6 +15,8 @@ export interface CompactCliSessionOptions {
   signal?: AbortSignal
   timeoutMs?: number
   env?: Record<string, string>
+  /** 自定义模型服务不继承其他账户的密钥与代理变量，与正式执行一致。 */
+  environment?: 'inherit' | 'isolated'
 }
 
 export interface CompactCliSessionResult {
@@ -66,7 +69,7 @@ const runClaudeCompact = (
 
     const child = spawnCli(plan.command, plan.args, {
       cwd: options.cwd,
-      env: options.env ? { ...process.env, ...options.env } : undefined,
+      env: { ...cliEnvironment(options.environment), ...options.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
 
@@ -167,7 +170,7 @@ const runCodexCompact = (
 
     const child = spawnCli(plan.command, plan.args, {
       cwd: options.cwd,
-      env: options.env ? { ...process.env, ...options.env } : undefined,
+      env: { ...cliEnvironment(options.environment), ...options.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
 

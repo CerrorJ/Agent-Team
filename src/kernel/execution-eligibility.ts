@@ -9,6 +9,12 @@ import type { WorkspaceStore } from './workspace-store.js'
 import { assertRoleCanExecute } from './role-execution-guard.js'
 import { assertTaskNotArchived } from './task-archive.js'
 
+/** 整理期间同一会话不能再被另一个进程续写。 */
+export const assertNotCompacting = (task: Task): void => {
+  if (task.compaction?.status === 'running')
+    throw new Error('COMPACTION_RUNNING')
+}
+
 export type TaskStartCommand = Extract<
   BusinessCommand,
   { type: 'run.start' | 'run.retry' }
@@ -68,6 +74,7 @@ const assertTeamStarted = (store: WorkspaceStore, task: Task): void => {
 export const assertTaskCanStart = (store: WorkspaceStore, task: Task): void => {
   if (task.status !== 'ready')
     throw new Error('TASK_NOT_READY: 任务尚不可执行；请先验收或退回交付')
+  assertNotCompacting(task)
   assertRoleCanExecute(store, task.roleId)
   if (
     store

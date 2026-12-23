@@ -122,9 +122,16 @@ const sessionUnusable = (store: WorkspaceStore, source: Run): boolean =>
   source.failureCode !== 'TEAM_ROUND_LIMIT' &&
   !sessionObserved(store, source.id)
 
-const sessionObserved = (store: WorkspaceStore, runId: string): boolean =>
+export const sessionObserved = (
+  store: WorkspaceStore,
+  runId: string,
+): boolean =>
   store.database
     .prepare(
       "SELECT 1 FROM workspace_events WHERE aggregate_id=? AND type='run.activity' AND json_extract(data,'$.label')='session' LIMIT 1",
     )
     .get(runId) !== undefined
+
+/** 本次 Run 自己的续接优先，其次是对话已有的会话，最后是首次接上的历史会话。 */
+export const runSessionId = (run: Run): string | undefined =>
+  run.continuation?.sessionId ?? run.resume?.sessionId ?? run.historySessionId

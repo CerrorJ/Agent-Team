@@ -53,6 +53,8 @@ export interface CliSessionSummary {
   id: string
   title: string
   updatedAt: string
+  // Codex 会话绑定创建时的模型服务；Claude 会话没有此信息
+  provider?: string
 }
 
 // tool_start 与 tool_end 通过 toolUseId 关联一次工具调用，
@@ -95,6 +97,7 @@ export type CliEvent =
       stats?: CliRunStats
       humanRequest?: import('../domain/human-request.js').HumanPayload
       teamDispatch?: import('../domain/team-dispatch.js').TeamDispatch
+      appRequest?: import('../domain/run-tools.js').AppRequest
     }
   | { type: 'retry'; attempt: number; delayMs: number; reason: string }
   | {
@@ -133,6 +136,7 @@ export interface CliAdapter {
 export interface CliRunResult {
   humanRequest?: import('../domain/human-request.js').HumanPayload
   teamDispatch?: import('../domain/team-dispatch.js').TeamDispatch
+  appRequest?: import('../domain/run-tools.js').AppRequest
   answer: string
   sessionId?: string
   stats?: CliRunStats

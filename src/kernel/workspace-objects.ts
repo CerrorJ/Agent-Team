@@ -18,6 +18,11 @@ import {
 } from './product-contracts.js'
 import { roleTrialSchema, roleConfigurationFields } from './role-contracts.js'
 import { taskEngineSchema } from './task-engine-contracts.js'
+import {
+  historySessionSchema,
+  taskCompactionSchema,
+} from './conversation-session-contracts.js'
+import { runToolSchema } from '../domain/run-tools.js'
 import { feishuBindingSchema } from './feishu-contracts.js'
 import { skillReferenceSchema } from './skill-contracts.js'
 import {
@@ -92,6 +97,9 @@ export const taskSchema = z
     /** 存在即为主理人自主协作的团队对话；缺省的 team_parent 是升级前的固定分工任务。 */
     collaboration: teamCollaborationSchema.optional(),
     dispatch: teamDispatchRecordSchema.optional(),
+    /** 从用户此前的 CLI 会话继续；只在首次执行时接上。 */
+    historySession: historySessionSchema.optional(),
+    compaction: taskCompactionSchema.optional(),
     status: z.enum(['ready', 'in_progress', 'in_review', 'done']),
     createdAt: z.string().datetime(),
     archivedAt: z.string().datetime().optional(),
@@ -157,6 +165,12 @@ export const runSchema = z
     workDirectory: z.string(),
     /** 仅主理人的执行有此字段：本次对话中已发生的派活与交回次数。 */
     teamRound: z.number().int().nonnegative().optional(),
+    /** 建立执行时固定的应用工具；缺省为升级前的执行，不提供这些工具。 */
+    appTools: z.array(runToolSchema).max(8).optional(),
+    /** 产品方案漏交或不合规时已带原因纠正过一次。 */
+    specCorrected: z.boolean().optional(),
+    /** 本次执行中由系统即时处理并交回的应用请求次数。 */
+    toolRounds: z.number().int().nonnegative().optional(),
     /** 同一对话的后续执行：沿用 workspaceRunId 建立的目录与分支；sessionId 为空时开新 CLI 会话。 */
     resume: z
       .object({
@@ -166,6 +180,8 @@ export const runSchema = z
       })
       .strict()
       .optional(),
+    /** 首次执行接上的历史 CLI 会话。 */
+    historySessionId: id.optional(),
     /** 由定时任务发起时记录计划触发时间。 */
     scheduledFor: z.string().datetime().optional(),
     createdAt: z.string().datetime(),

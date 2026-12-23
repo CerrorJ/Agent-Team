@@ -11,6 +11,7 @@ import {
   validateWorkspaceContinuation,
 } from './run-workspace.js'
 import { captureRunInputs, runInputPatches } from './run-inputs.js'
+import { runSessionId } from './conversation-resume.js'
 import { finishRun, RunSettlementError } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
@@ -68,7 +69,7 @@ export const executeQueuedRun = async (
     backendLimits.clear(run.roleSnapshot)
     verifyRunSkills(store, run)
 
-    finishRun({ store, runId, result })
+    finishRun({ store, runId, result, dataDirectory: input.dataDirectory })
   } catch (error) {
     const failureCode = executionFailureCode(error, staged?.roleSnapshot)
 
@@ -119,11 +120,7 @@ const markRunning = (store: WorkspaceStore, run: Run): string =>
       .prepare(
         'INSERT INTO execution_segments(id,run_id,session_id) VALUES(?,?,?)',
       )
-      .run(
-        segmentId,
-        run.id,
-        run.continuation?.sessionId ?? run.resume?.sessionId ?? null,
-      )
+      .run(segmentId, run.id, runSessionId(run) ?? null)
     store.updateRun({
       ...run,
       version: run.version + 1,

@@ -10,6 +10,7 @@ import { inspectTaskPreflight } from './task-preflight.js'
 import { taskTimelinePage } from './task-timeline.js'
 import { inspectProject } from './project-inspection.js'
 import { CliInspection } from './cli-inspection.js'
+import type { CliSessionPort } from './cli-session-port.js'
 import type { CliExecutionPort } from './run-execution.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import {
@@ -48,6 +49,7 @@ export interface KernelOptions {
   feishuCredentials?: FeishuCredentialResolver
   feishuTransport?: FeishuTransportFactory
   skillFetch?: SkillFetch
+  sessions?: CliSessionPort
   /** 只打开并核验数据，不连接飞书、不投递、不派发执行，直到收到 kernel.activate。 */
   silent?: boolean
 }
@@ -98,6 +100,7 @@ export class EmbeddedKernel {
         ...(options.execute ? { execute: options.execute } : {}),
         ...(options.credentials ? { credentials: options.credentials } : {}),
         ...(options.skillFetch ? { skillFetch: options.skillFetch } : {}),
+        ...(options.sessions ? { sessions: options.sessions } : {}),
         silent: options.silent ?? false,
       })
 
@@ -204,6 +207,8 @@ export class EmbeddedKernel {
         })
       case 'kernel.events':
         return this.journal.read(request.after)
+      case 'workspace.cliSessions':
+        return this.service.cliSessions(request.input)
       case 'workspace.snapshot':
         return this.store.snapshot()
       case 'kernel.shutdown':

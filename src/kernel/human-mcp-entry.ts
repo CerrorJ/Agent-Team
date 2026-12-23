@@ -4,6 +4,22 @@ import { z } from 'zod'
 import { DISPATCH_TOOL, teamDispatchSchema } from '../domain/team-dispatch.js'
 import { ClarificationRequestSchema } from '../core/clarification.js'
 import { ApprovalRequestSchema } from '../core/approval.js'
+import {
+  RequestProblem,
+  SCHEDULE_TOOL,
+  SPEC_TOOL,
+} from '../domain/run-tools.js'
+import {
+  parseScheduleRequest,
+  scheduleToolDescription,
+  scheduleToolInputSchema,
+} from '../domain/schedule-request.js'
+import {
+  specRequestSchema,
+  specToolDescription,
+  type SpecRequest,
+} from '../domain/spec-request.js'
+import { readSpecDocuments } from './spec-documents.js'
 
 // 独立受信服务不读 .env、不访问业务数据库、不执行请求中的操作。
 // 回执仅要求当前轮次收束；只有 Runner 取得进程结束证据后，内核才发布可处理请求。
@@ -77,4 +93,59 @@ if (process.argv.includes('--team-lead'))
       ],
     }),
   )
+
+const offers = (tool: string): boolean =>
+  process.argv.includes(`--tool=${tool}`)
+
+/** 参数在工具内先核对一遍，模型可以当场改正；是否生效仍以内核的核对为准。 */
+const submit = (check: () => string | undefined, accepted: string) => {
+  const problem = check()
+  return {
+    content: [{ type: 'text' as const, text: problem ?? accepted }],
+    ...(problem ? { isError: true } : {}),
+  }
+}
+
+if (offers(SCHEDULE_TOOL))
+  server.registerTool(
+    SCHEDULE_TOOL,
+    {
+      annotations,
+      description: scheduleToolDescription,
+      inputSchema: scheduleToolInputSchema,
+    },
+    async (input) =>
+      submit(() => {
+        const parsed = parseScheduleRequest(input)
+        return 'problem' in parsed ? parsed.problem : undefined
+      }, '请求已交给宿主处理。立即结束本轮，等待处理结果，不要声称已经生效。'),
+  )
+
+if (offers(SPEC_TOOL))
+  server.registerTool(
+    SPEC_TOOL,
+    {
+      annotations,
+      description: specToolDescription,
+      inputSchema: specRequestSchema,
+    },
+    async (input) =>
+      submit(
+        () => specProblem(input),
+        '产品方案已交给宿主。立即结束本轮，等待用户确认，不要实现代码。',
+      ),
+  )
+
+/** CLI 以执行目录启动本服务，因此当前目录就是工作目录。 */
+const specProblem = (request: SpecRequest): string | undefined => {
+  try {
+    readSpecDocuments(process.cwd(), request)
+    return undefined
+  } catch (error) {
+    return error instanceof RequestProblem
+      ? error.message
+      : '无法读取方案文件，请检查路径后重新提交'
+  }
+}
+
 await server.connect(new StdioServerTransport())

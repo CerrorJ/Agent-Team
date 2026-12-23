@@ -4,12 +4,14 @@ import { z } from 'zod'
 import { businessCommandSchema } from './business-contracts.js'
 import { preflightInputSchema } from './preflight-contracts.js'
 import { cliCheckInputSchema } from './cli-check-contracts.js'
+import { cliSessionsInputSchema } from './conversation-session-contracts.js'
 import { projectInspectionInputSchema } from './project-inspection-contracts.js'
 import { taskTimelineInputSchema } from './task-timeline-contracts.js'
 import { PROTOCOL_VERSION, requestBase } from './request-base.js'
 import { maintenanceRequestSchemas } from './maintenance-requests.js'
 export * from './project-inspection-contracts.js'
 export * from './cli-check-contracts.js'
+export * from './conversation-session-contracts.js'
 export * from './preflight-contracts.js'
 export * from './business-contracts.js'
 export * from './project-contracts.js'
@@ -34,8 +36,8 @@ export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.24.0'
-export const DATA_SCHEMA_VERSION = 16
+export const KERNEL_VERSION = '0.25.0'
+export const DATA_SCHEMA_VERSION = 17
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -53,6 +55,13 @@ export const requestSchema = z.discriminatedUnion('method', [
       ...requestBase,
       method: z.literal('workspace.project.inspect'),
       input: projectInspectionInputSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...requestBase,
+      method: z.literal('workspace.cliSessions'),
+      input: cliSessionsInputSchema,
     })
     .strict(),
   z
@@ -228,6 +237,10 @@ export const handshakeSchema = z
         'conversation-resume',
         'team-autonomy',
         'schedules',
+        'agent-schedules',
+        'context-compaction',
+        'cli-history',
+        'product-spec',
         'role-configuration',
         'role-copy',
         'task-preflight',

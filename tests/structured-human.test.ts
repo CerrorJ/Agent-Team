@@ -102,11 +102,11 @@ test('Claude传输schema使用根对象、兼容子集；完整长度限制仍�
 test('只有主理人的 Claude 执行能输出派活，成员提交同样内容按无效结果处理', () => {
   const request = { target: 'dev', objective: '目标', instruction: '要求' }
   const output = { outcome: { kind: 'dispatch', request } }
-  const lead = parseStructuredHumanOutput(output, true)
+  const lead = parseStructuredHumanOutput(output, { teamDispatch: true })
   assert.equal(lead.type, 'result')
   assert.deepEqual(lead.type === 'result' && lead.teamDispatch, request)
   assert.equal(parseStructuredHumanOutput(output).type, 'error')
-  assert.match(humanOutputJsonSchema(true), /expectedOutput/)
+  assert.match(humanOutputJsonSchema({ teamDispatch: true }), /expectedOutput/)
   assert.doesNotMatch(humanOutputJsonSchema(), /expectedOutput/)
 
   const args = new ClaudeAdapter({
@@ -117,10 +117,53 @@ test('只有主理人的 Claude 执行能输出派活，成员提交同样内容
 
   assert.equal(
     args[args.indexOf('--json-schema') + 1],
-    humanOutputJsonSchema(true),
+    humanOutputJsonSchema({ teamDispatch: true }),
   )
   assert.match(
     args[args.indexOf('--append-system-prompt') + 1]!,
     /kind=dispatch|"kind":"dispatch"/,
   )
+})
+
+test('定时任务与产品方案只在本次执行有权使用时可以输出，原始参数交给内核核对', () => {
+  const schedule = {
+    outcome: { kind: 'schedule', request: { action: 'list' } },
+  }
+
+  const spec = {
+    outcome: {
+      kind: 'spec',
+      request: {
+        title: '方案',
+        summary: '摘要',
+        specPath: 'spec.md',
+        ticketsPath: 'tickets',
+      },
+    },
+  }
+
+  const requestTools = ['schedule_manage', 'request_spec_approval'] as const
+  const parsed = parseStructuredHumanOutput(schedule, { requestTools })
+  assert.deepEqual(parsed.type === 'result' && parsed.appRequest, {
+    tool: 'schedule_manage',
+    input: { action: 'list' },
+  })
+  const submitted = parseStructuredHumanOutput(spec, { requestTools })
+  assert.equal(
+    submitted.type === 'result' && submitted.appRequest?.tool,
+    'request_spec_approval',
+  )
+  assert.equal(parseStructuredHumanOutput(schedule).type, 'error')
+  assert.equal(parseStructuredHumanOutput(spec).type, 'error')
+
+  const args = new ClaudeAdapter({
+    permission: 'workspace-write',
+    humanRequests: true,
+    requestTools,
+  }).buildArgs('测试', 'stdin')
+
+  const instructions = args[args.indexOf('--append-system-prompt') + 1]!
+  assert.match(instructions, /"kind":"schedule"/)
+  assert.match(instructions, /"kind":"spec"/)
+  assert.match(args[args.indexOf('--json-schema') + 1]!, /ticketsPath/)
 })
