@@ -7,16 +7,15 @@ export const runToolPolicy = (run: Run) => {
   const appTools = humanMcpRuntime(run)
   return {
     permission: run.roleSnapshot.permission,
-    humanRequests:
-      run.roleSnapshot.cli === 'claude' && run.purpose !== 'role_trial',
+    humanRequests: run.roleSnapshot.cli === 'claude',
+    teamDispatch: run.teamRound !== undefined,
     ...(appTools ? { appTools } : {}),
   }
 }
 
 /** 打包态使用宿主内嵌 Node；开发态显式加载 tsx，均不依赖 PATH 中的另一份 Node。 */
 export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
-  if (run.purpose === 'role_trial' || run.roleSnapshot.cli !== 'codex')
-    return undefined
+  if (run.roleSnapshot.cli !== 'codex') return undefined
   const development = import.meta.url.endsWith('.ts')
 
   const script = fileURLToPath(
@@ -28,14 +27,18 @@ export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
 
   if (!existsSync(script)) throw new Error('CAPABILITY_UNSUPPORTED')
 
+  // 只有主理人的执行会注册派活工具，成员不能再向下派活。
+  const role = run.teamRound === undefined ? [] : ['--team-lead']
+
   const args = development
     ? [
         fileURLToPath(
           new URL('../../node_modules/tsx/dist/cli.mjs', import.meta.url),
         ),
         script,
+        ...role,
       ]
-    : [script]
+    : [script, ...role]
 
   return {
     command: process.execPath,

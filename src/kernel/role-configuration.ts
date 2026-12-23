@@ -20,6 +20,7 @@ export const resolveRoleConfiguration = (input: {
     inputRequirements: '',
     deliveryRequirements: '',
     maxConcurrency: 1,
+    group: '',
   }
 
   return {
@@ -29,6 +30,7 @@ export const resolveRoleConfiguration = (input: {
     deliveryRequirements:
       command.deliveryRequirements ?? inherited.deliveryRequirements ?? '',
     maxConcurrency: command.maxConcurrency ?? inherited.maxConcurrency ?? 1,
+    group: command.group ?? inherited.group ?? '',
   }
 }
 

@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { requirementRefSchema } from './product-contracts.js'
+import { engineModelSchema } from './task-engine-contracts.js'
 
-export const taskSupplementLimit = 20
-export const taskSupplementLength = 1000
+/** 补充即用户在对话里继续发送的消息，上限只防止单条记录无限增长。 */
+export const taskSupplementLimit = 100
+export const taskSupplementLength = 4000
 
 const supplementInput = z
   .object({
@@ -21,7 +22,8 @@ export const taskUpdateRunInputSchema = z
     taskId: z.string().uuid(),
     expectedVersion: z.number().int().positive(),
     supplement: supplementInput.optional(),
-    modelProfileRef: requirementRefSchema.nullable().optional(),
+    /** 只能更换模型与推理强度，CLI 随对话固定；null 表示恢复角色默认。 */
+    model: engineModelSchema.nullable().optional(),
   })
   .strict()
 

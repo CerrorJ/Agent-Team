@@ -4,8 +4,8 @@ import type { CliEvent } from '../cli/types.js'
 import { runSchema, type Run } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { executionModel } from './model-runtime.js'
-import { executionPrompt } from './role-trial-files.js'
-import { runInputContext } from './run-inputs.js'
+import { DISPATCH_TOOL } from '../domain/team-dispatch.js'
+import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
 import { recordLiveCli } from './live-cli.js'
 
@@ -22,16 +22,17 @@ export const buildRunCliOptions = (input: {
 }): RunCliOptions => {
   const { store, run, controller, segmentId, runtime } = input
   const runId = run.id
+  // 人工请求的续接属于本次 Run 自己的会话，优先于对话来源的会话。
+  const sessionId = run.continuation?.sessionId ?? run.resume?.sessionId
   return {
     ...runtime,
     cwd: run.workDirectory,
     signal: controller.signal,
     timeoutMs: segmentTimeoutMs,
     prompt:
-      (run.continuation?.prompt ??
-        executionPrompt(run) + runInputContext(store, run)) +
+      (run.continuation?.prompt ?? conversationPrompt(store, run)) +
       runSkillContext(run),
-    ...(run.continuation ? { sessionId: run.continuation.sessionId } : {}),
+    ...(sessionId ? { sessionId } : {}),
     stopToolNames: [
       'request_clarification',
       'request_approval',
@@ -39,6 +40,9 @@ export const buildRunCliOptions = (input: {
       'mcp__agent_team__request_clarification',
       'mcp__agent_team__request_approval',
       'mcp__agent_team__request_plan_review',
+      ...(run.teamRound === undefined
+        ? []
+        : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
     ],
     onEvent: (event) => {
       if (controller.signal.aborted) return

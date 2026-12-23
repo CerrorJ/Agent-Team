@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { projectSchema, roleVersionSchema } from './business-contracts.js'
+import { projectSchema, runRoleSchema } from './business-contracts.js'
+import { reasoningEffortSchema } from './product-contracts.js'
 import { configurationFingerprintSchema } from './preflight-fingerprint.js'
 import {
   taskSupplementLimit,
@@ -49,7 +50,8 @@ export const taskPreflightSchema = z
             acceptanceCriteria: z.string(),
             parentTaskId: z.string().uuid().nullable(),
             dependencyTaskIds: z.array(z.string().uuid()).max(12),
-            role: roleVersionSchema.pick({
+            reasoningEffort: reasoningEffortSchema.optional(),
+            role: runRoleSchema.pick({
               id: true,
               version: true,
               name: true,

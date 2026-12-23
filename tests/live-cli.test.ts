@@ -20,7 +20,6 @@ import {
   localKernelFixture,
   waitForRun,
 } from './helpers/local-kernel-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import { enableTestRole } from './helpers/team-fixture.js'
 
 test('Claude 预览接受助手文字，忽略思考、工具参数和子代理', () => {
@@ -197,9 +196,6 @@ test('运行中的预览仅在指定执行可读，审批正文不显示，终�
   const finish = deferred()
 
   const fixture = await localKernelFixture(async (options) => {
-    const trial = fulfillTrial(options)
-    if (trial) return trial
-
     const send = (mode: 'append' | 'replace' | 'boundary', text: string) =>
       options.onEvent?.({ type: 'assistant_preview', mode, text })
 

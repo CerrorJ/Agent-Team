@@ -10,6 +10,8 @@ import {
   settleRun,
 } from './run-recovery.js'
 import { queueBlocker } from './queue-rules.js'
+import { advanceTeams } from './team-dispatch.js'
+import { stopWaitingTeams } from './team-stop.js'
 import { refreshTeamProgress } from './team-progress.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import type { KernelHealth } from './health-contracts.js'
@@ -71,6 +73,7 @@ export class LocalScheduler {
     try {
       expireHumanRequests(this.options.store)
       refreshTeamProgress(this.options.store)
+      advanceTeams(this.options.store)
       this.startQueued()
     } catch {
       this.faulted = true
@@ -178,6 +181,7 @@ export class LocalScheduler {
     this.retryUnsettled()
     for (const run of store.list('runs', runSchema))
       if (run.status === 'queued') cancelQueuedRun(store, run.id)
+    stopWaitingTeams(store)
     this.assertKnown()
   }
 

@@ -1,5 +1,7 @@
 # 任务执行前检查
 
+> 试运行、启用门禁、角色并发与固定分工的描述已被 0.23.0 取代，见[桌面对话与自主协作](desktop-conversations.md)。
+
 2026-10-24从`c7366baff2ef9de2fbeefb4e4c07fb625c2e861c`建立`feat/task-preflight`。本增量内核0.7.0、协议1、数据schema8，新增`task-preflight`能力；没有修改持久化Role/Run格式，不需要数据迁移。纬舟仍锁定0.6.0，须在内核独立验收、提交及干净重建后另行更新。
 
 ## 查询与确认

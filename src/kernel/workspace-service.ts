@@ -10,7 +10,7 @@ import type { KernelHealth } from './health-contracts.js'
 import { acceptDelivery } from './acceptance-command.js'
 import { LocalScheduler } from './local-scheduler.js'
 import { saveProductObject, isProductCommand } from './product-commands.js'
-import { prepareRoleCommand, isRoleLifecycleCommand } from './role-commands.js'
+import { setRoleEnabled, isRoleLifecycleCommand } from './role-commands.js'
 import { isBuiltinRoleCommand, prepareBuiltinRole } from './builtin-roles.js'
 import { isRoleArchiveCommand, prepareRoleArchive } from './role-archive.js'
 import { prepareTeamCommand, isTeamCommand } from './team-commands.js'
@@ -103,8 +103,7 @@ export class WorkspaceService {
       ...operation(),
       status:
         input.command.type.startsWith('run.') ||
-        input.command.type === 'team.start' ||
-        input.command.type === 'role.trial'
+        input.command.type === 'team.start'
           ? ('accepted' as const)
           : ('completed' as const),
     }))
@@ -165,7 +164,7 @@ export class WorkspaceService {
     if (isBuiltinRoleCommand(command)) return prepareBuiltinRole(store, command)
     if (isRoleArchiveCommand(command)) return prepareRoleArchive(store, command)
     if (isRoleLifecycleCommand(command))
-      return prepareRoleCommand({ store, command, dataDirectory })
+      return () => setRoleEnabled(store, command)
     if (isTeamCommand(command))
       return prepareTeamCommand({ store, command, dataDirectory })
     return this.prepareTaskCommand(
@@ -199,7 +198,7 @@ export class WorkspaceService {
 
 /** 只有这些命令会产生新的执行；停止与对账在调度降级时仍须可用。 */
 const startsExecution = (command: BusinessCommand): boolean =>
-  ['run.start', 'run.retry', 'team.start', 'role.trial'].includes(command.type)
+  ['run.start', 'run.retry', 'team.start'].includes(command.type)
 
 /** 只修正已有记录、不产生新执行的命令。 */
 type RecordCommand = Extract<

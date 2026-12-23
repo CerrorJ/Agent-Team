@@ -56,10 +56,9 @@ test('受信MCP真实子进程只注册三个人工请求，回执不冒充批�
   }
 })
 
-test('MCP运行时由内核生成，试运行不加载扩展，显式清空提供方密钥和Node注入选项', () => {
+test('MCP运行时由内核生成，显式清空提供方密钥和Node注入选项', () => {
   const { database, run } = workspaceFixture()
   try {
-    assert.equal(humanMcpRuntime({ ...run, purpose: 'role_trial' }), undefined)
     assert.equal(
       humanMcpRuntime({
         ...run,
@@ -76,5 +75,47 @@ test('MCP运行时由内核生成，试运行不加载扩展，显式清空提�
     assert.equal(runtime.env.ELECTRON_RUN_AS_NODE, '1')
   } finally {
     database.close()
+  }
+})
+
+test('只有主理人的执行注册派活工具，回执不冒充已完成', async () => {
+  const { database, run } = workspaceFixture()
+  const runtime = humanMcpRuntime({ ...run, teamRound: 0 })!
+  database.close()
+  assert.equal(runtime.args.at(-1), '--team-lead')
+  assert.equal(humanMcpRuntime(run)!.args.includes('--team-lead'), false)
+  const client = new Client({ name: 'weftpilot-test', version: '1' })
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: runtime.command,
+        args: runtime.args,
+        stderr: 'pipe',
+        env: { NODE_OPTIONS: '' },
+      }),
+    )
+    const { tools } = await client.listTools()
+    const tool = tools.find((item) => item.name === 'dispatch_task')
+    assert.deepEqual(tool?.annotations, {
+      destructiveHint: false,
+      openWorldHint: false,
+    })
+
+    const incomplete = await client.callTool({
+      name: 'dispatch_task',
+      arguments: { target: 'dev' },
+    })
+
+    assert.equal(incomplete.isError, true)
+
+    const accepted = await client.callTool({
+      name: 'dispatch_task',
+      arguments: { target: 'dev', objective: '目标', instruction: '要求' },
+    })
+
+    assert.notEqual(accepted.isError, true)
+    assert.match(JSON.stringify(accepted.content), /等待成员结果交回/)
+  } finally {
+    await client.close()
   }
 })

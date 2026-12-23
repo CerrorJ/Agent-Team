@@ -21,7 +21,6 @@ export const pauseForHuman = (input: {
   const { store } = input
   const run = store.get('runs', input.runId, runSchema)
   if (run.status === 'stopping') return false
-  if (run.purpose === 'role_trial') throw new Error('TASK_NOT_EXECUTABLE')
 
   const segment = store.database
     .prepare(

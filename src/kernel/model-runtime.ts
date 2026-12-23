@@ -33,20 +33,25 @@ export const executionModel = async (
 
   const modelKey = role.cli === 'claude' ? 'ANTHROPIC_MODEL' : 'OPENAI_MODEL'
 
-  const effortKey =
-    role.cli === 'claude' ? 'CLAUDE_REASONING_EFFORT' : 'CODEX_REASONING_EFFORT'
-
   return {
     adapter,
     ...(custom ? { environment: 'isolated' as const } : {}),
     env: {
       ...(role.model ? { [modelKey]: role.model } : {}),
-      ...(profile?.reasoningEffort
-        ? { [effortKey]: profile.reasoningEffort }
-        : {}),
+      ...effortEnvironment(run),
       ...custom?.env,
     },
   }
+}
+
+/** 本次对话选择的推理强度优先于模型配置；都未指定时由 CLI 决定。 */
+const effortEnvironment = (run: Run): Record<string, string> => {
+  const { cli, modelProfileSnapshot } = run.roleSnapshot
+  const effort = run.reasoningEffort || modelProfileSnapshot?.reasoningEffort
+  if (!effort) return {}
+  return cli === 'claude'
+    ? { CLAUDE_REASONING_EFFORT: effort }
+    : { CODEX_REASONING_EFFORT: effort }
 }
 
 const resolveProvider = async (input: {

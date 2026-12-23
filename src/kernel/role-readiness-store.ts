@@ -2,46 +2,43 @@ import type { RoleVersion } from './business-contracts.js'
 import { roleReadinessSchema, type RoleReadiness } from './role-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
-const draftState = (role: RoleVersion, version: number): RoleReadiness => ({
+const readyState = (role: RoleVersion, version: number): RoleReadiness => ({
   roleId: role.id,
   roleVersion: role.version,
   version,
-  state: 'draft',
-  enabled: false,
+  state: 'ready',
+  enabled: true,
   latestTrialRunId: null,
   failureCode: null,
   updatedAt: role.createdAt,
 })
 
-/** 配置版本与启用状态分开；修改配置不修改旧 Run，也不能沿用旧版本的试运行证明。 */
+/** 角色保存即可用，只有用户手动停用或删除才不可执行；停用不随配置版本改变。 */
 export class RoleReadinessStore {
   constructor(private readonly store: WorkspaceStore) {}
 
   read(role: RoleVersion): RoleReadiness {
-    // 内置执行者不经试运行：配置固定，就绪只取决于执行前检查能否找到 CLI。
-    if (role.builtin)
-      return {
-        ...draftState(role, 0),
-        state: 'ready',
-        enabled: true,
-      }
+    if (role.builtin) return readyState(role, 0)
 
     const row = this.store.database
       .prepare('SELECT data FROM role_readiness WHERE role_id=?')
       .get(role.id)
 
-    if (!row) return draftState(role, 0)
+    if (!row) return readyState(role, 0)
     const value = roleReadinessSchema.parse(JSON.parse(String(row.data)))
     if (value.archivedAt) return value
-    return value.roleVersion === role.version
-      ? value
-      : draftState(role, value.version)
+    // 升级前未试运行或试运行失败的角色同样可用，不改写原记录。
+    if (value.state !== 'disabled')
+      return { ...readyState(role, value.version), updatedAt: value.updatedAt }
+    return { ...value, roleVersion: role.version, enabled: false }
   }
 
-  reset(role: RoleVersion): void {
+  /** 保存或复制角色后登记当前版本，保留用户此前的停用决定。 */
+  register(role: RoleVersion): void {
     const current = this.read(role)
     this.save({
-      ...draftState(role, current.version + 1),
+      ...current,
+      version: current.version + 1,
       updatedAt: new Date().toISOString(),
     })
   }

@@ -49,10 +49,6 @@ test('诊断只读报告待核对进程和缺失目录，不把找到CLI或历�
       diagnostics.checks.find((item) => item.id === 'database')?.state,
       'passed',
     )
-    assert.equal(
-      diagnostics.checks.find((item) => item.id === 'trials')?.state,
-      'unchecked',
-    )
     assert.ok(diagnostics.tools.every((item) => item.version === 'unchecked'))
     assert.deepEqual(fixture.store.snapshot(), before)
     assert.equal(

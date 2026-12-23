@@ -32,8 +32,8 @@ export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.22.0'
-export const DATA_SCHEMA_VERSION = 14
+export const KERNEL_VERSION = '0.23.0'
+export const DATA_SCHEMA_VERSION = 15
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -222,7 +222,9 @@ export const handshakeSchema = z
         'product-catalog',
         'requirement-metadata',
         'project-settings',
-        'role-trials',
+        'role-engine-separation',
+        'conversation-resume',
+        'team-autonomy',
         'role-configuration',
         'role-copy',
         'task-preflight',

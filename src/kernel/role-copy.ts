@@ -7,7 +7,7 @@ import type { WorkspaceStore } from './workspace-store.js'
 import { assertRoleIdentifierAvailable } from './role-configuration.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 
-/** 在命令账本事务内复制确切的当前配置；不继承证明、执行、审批或渠道身份。 */
+/** 在命令账本事务内复制确切的当前配置；不继承启停、执行、审批或渠道身份。 */
 export const copyRole = (input: {
   store: WorkspaceStore
   command: Extract<BusinessCommand, { type: 'role.copy' }>
@@ -40,9 +40,9 @@ export const copyRole = (input: {
     createdAt: new Date().toISOString(),
   })
 
-  // 复制为不可执行草稿，已失效的技能引用也保留供用户修正；真实试运行仍逐项校验。
+  // 已失效的技能引用也保留供用户修正，执行前仍逐项校验。
   store.addRole(role)
-  new RoleReadinessStore(store).reset(role)
+  new RoleReadinessStore(store).register(role)
   store.event('role.copied', {
     id,
     version: 1,

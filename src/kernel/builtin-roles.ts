@@ -64,7 +64,7 @@ const createBuiltinRole = (store: WorkspaceStore, cli: BuiltinCli): string => {
   return role.id
 }
 
-/** 内置执行者的配置、试运行与启停都固定，只能复制成普通角色再修改。 */
+/** 内置执行者的配置与启停都固定，只能复制成普通角色再修改。 */
 export const assertNotBuiltin = (role: Pick<RoleVersion, 'builtin'>): void => {
   if (role.builtin) throw new Error('BUILTIN_ROLE_FIXED')
 }

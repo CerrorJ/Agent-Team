@@ -1,209 +1,150 @@
-﻿import assert from 'node:assert/strict'
+import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import type { RunCliOptions } from '../src/cli/runner.js'
+import { RoleReadinessStore } from '../src/kernel/role-readiness-store.js'
 import {
   localKernelFixture,
   waitForRun,
 } from './helpers/local-kernel-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
+import { workspaceFixture } from './helpers/run-fixture.js'
 
 const roleInput = {
   type: 'role.save' as const,
   expectedVersion: 0,
   name: '生命周期角色',
   responsibility: '仅测试隔离文件',
-  cli: 'codex' as const,
   model: '',
   permission: 'workspace-write' as const,
 }
 
-test('未通过真实文件挑战不可启用，失败不伪装就绪；禁用及配置版本改变阻止新执行', async () => {
-  let valid = false
+const taskInput = {
+  type: 'task.create' as const,
+  title: '普通任务',
+  goal: '执行',
+  acceptanceCriteria: '验收',
+}
 
-  const fixture = await localKernelFixture(async (options) =>
-    valid
-      ? (fulfillTrial(options) ?? { answer: '普通任务输出' })
-      : { answer: '口头声称完成' },
-  )
+const engineFixture = async () => {
+  const calls: RunCliOptions[] = []
 
-  const { kernel, projectId, command, snapshot } = fixture
+  const fixture = await localKernelFixture(async (options) => {
+    calls.push(options)
+    return { answer: '完成' }
+  })
+
+  const run = async (taskId: string) =>
+    waitForRun(
+      fixture.kernel,
+      await fixture.command({ type: 'run.start', taskId, expectedVersion: 1 }),
+    )
+
+  return { ...fixture, calls, run }
+}
+
+test('角色保存即可执行；手动停用后不可执行，编辑也不会悄悄重新启用', async () => {
+  const f = await engineFixture()
+  const readiness = async () => (await f.snapshot()).roleReadiness[0]!
+
+  const enable = async (enabled: boolean, version: number) =>
+    f.command({
+      type: 'role.setEnabled',
+      roleId,
+      expectedRoleVersion: version,
+      expectedReadinessVersion: (await readiness()).version,
+      enabled,
+    })
+
+  const roleId = await f.command({ ...roleInput, cli: 'codex' })
+  const task = { ...taskInput, projectId: f.projectId, roleId }
   try {
-    const roleId = await command(roleInput)
+    assert.equal((await readiness()).enabled, true)
+    assert.equal((await f.run(await f.command(task))).status, 'succeeded')
 
-    const task = {
-      type: 'task.create' as const,
-      projectId,
-      roleId,
-      title: '普通任务',
-      goal: '执行',
-      acceptanceCriteria: '验收',
-    }
-
-    const taskId = await command(task)
-    await assert.rejects(
-      () => command({ type: 'run.start', taskId, expectedVersion: 1 }),
-      /ROLE_NOT_READY/,
-    )
-    await assert.rejects(
-      () =>
-        command({
-          type: 'role.setEnabled',
-          roleId,
-          expectedRoleVersion: 1,
-          expectedReadinessVersion: 1,
-          enabled: true,
-        }),
-      /ROLE_NOT_READY/,
-    )
-
-    const failed = await command({
-      type: 'role.trial',
-      roleId,
-      projectId,
-      expectedRoleVersion: 1,
-    })
-
-    const failedRun = await waitForRun(kernel, failed)
-    assert.equal(failedRun.status, 'failed')
-    assert.equal(failedRun.failureCode, 'ROLE_TRIAL_OUTPUT_INVALID')
-    await assert.rejects(
-      () =>
-        command({
-          type: 'run.retry',
-          runId: failed,
-          expectedVersion: failedRun.version,
-        }),
-      /TASK_NOT_EXECUTABLE/,
-    )
-    assert.equal((await snapshot()).roleReadiness[0]?.enabled, false)
-    valid = true
-
-    const passed = await command({
-      type: 'role.trial',
-      roleId,
-      projectId,
-      expectedRoleVersion: 1,
-    })
-
-    assert.equal((await waitForRun(kernel, passed)).status, 'succeeded')
-    let state = (await snapshot()).roleReadiness[0]
-    assert.ok(state)
-    assert.equal(state.state, 'ready')
-    assert.equal(state.enabled, false)
-    await assert.rejects(
-      () =>
-        command({
-          type: 'role.setEnabled',
-          roleId,
-          expectedRoleVersion: 1,
-          expectedReadinessVersion: 1,
-          enabled: true,
-        }),
-      /VERSION_CONFLICT/,
-    )
-    await command({
-      type: 'role.setEnabled',
-      roleId,
-      expectedRoleVersion: 1,
-      expectedReadinessVersion: state.version,
-      enabled: true,
-    })
-
-    const runId = await command({
-      type: 'run.start',
-      taskId,
-      expectedVersion: 1,
-    })
-
-    assert.equal((await waitForRun(kernel, runId)).status, 'succeeded')
-    state = (await snapshot()).roleReadiness[0]
-    assert.ok(state)
-    await command({
-      type: 'role.setEnabled',
-      roleId,
-      expectedRoleVersion: 1,
-      expectedReadinessVersion: state.version,
-      enabled: false,
-    })
-    const secondTask = await command(task)
-    await assert.rejects(
-      () =>
-        command({ type: 'run.start', taskId: secondTask, expectedVersion: 1 }),
-      /ROLE_NOT_READY/,
-    )
-    await command({
+    await enable(false, 1)
+    await f.command({
       ...roleInput,
       id: roleId,
       expectedVersion: 1,
+      cli: 'codex',
       responsibility: '修改后的职责',
     })
-    state = (await snapshot()).roleReadiness[0]
-    assert.ok(state)
-    assert.equal(state.roleVersion, 2)
-    assert.equal(state.state, 'draft')
-    assert.equal(
-      (await snapshot()).runs.find((run) => run.id === runId)?.roleSnapshot
-        .version,
-      1,
-    )
+    assert.equal((await readiness()).roleVersion, 2)
+    assert.equal((await readiness()).enabled, false)
+    const second = await f.command(task)
+    await assert.rejects(f.run(second), /ROLE_DISABLED/)
+
+    await enable(true, 2)
+    assert.equal((await f.run(second)).status, 'succeeded')
   } finally {
-    await fixture.cleanup()
+    await f.cleanup()
   }
 })
 
-test('旧配置的在途试运行成功也不能启用新版本，历史证明保持原配置', async () => {
-  let release: (() => void) | undefined
-
-  const fixture = await localKernelFixture(async (options) => {
-    await new Promise<void>((resolve, reject) => {
-      release = resolve
-      options.signal?.addEventListener(
-        'abort',
-        () => reject(new Error('测试已取消')),
-        { once: true },
-      )
-    })
-    return fulfillTrial(options) ?? { answer: '' }
-  })
-
+test('升级前未试运行或试运行失败的角色直接可用，只有手动停用的保持停用', () => {
+  const { database, store, run } = workspaceFixture()
   try {
-    const roleId = await fixture.command(roleInput)
+    const states = new RoleReadinessStore(store)
+    const role = run.roleSnapshot
 
-    const trialId = await fixture.command({
-      type: 'role.trial',
-      roleId,
-      projectId: fixture.projectId,
-      expectedRoleVersion: 1,
-    })
+    const old = {
+      ...states.read(role),
+      version: 1,
+      enabled: false,
+      failureCode: 'ROLE_TRIAL_OUTPUT_INVALID',
+    }
 
-    await fixture.command({
-      ...roleInput,
-      id: roleId,
-      expectedVersion: 1,
-      responsibility: '新版本职责',
-    })
-    assert.ok(release)
-    release()
-    const run = await waitForRun(fixture.kernel, trialId)
-    assert.equal(run.status, 'succeeded')
-    assert.equal(run.roleSnapshot.version, 1)
-    const state = (await fixture.snapshot()).roleReadiness[0]
-    assert.ok(state)
-    assert.equal(state.roleVersion, 2)
-    assert.equal(state.state, 'draft')
-    assert.equal(state.latestTrialRunId, null)
-    await assert.rejects(
-      () =>
-        fixture.command({
-          type: 'role.setEnabled',
-          roleId,
-          expectedRoleVersion: 2,
-          expectedReadinessVersion: state.version,
-          enabled: true,
-        }),
-      /ROLE_NOT_READY/,
+    store.transaction(() => states.save({ ...old, state: 'draft' }))
+    assert.equal(states.read(role).enabled, true)
+    assert.equal(states.read(role).failureCode, null)
+    store.transaction(() =>
+      states.save({ ...old, version: 2, state: 'disabled' }),
     )
+    assert.equal(states.read(role).enabled, false)
+    assert.equal(states.read({ ...role, version: 2 }).enabled, false)
   } finally {
-    release?.()
-    await fixture.cleanup()
+    database.close()
+  }
+})
+
+test('同一角色可按对话选择 CLI、模型与推理强度；未指定默认 CLI 时必须选择', async () => {
+  const f = await engineFixture()
+  try {
+    const roleId = await f.command(roleInput)
+    const task = { ...taskInput, projectId: f.projectId, roleId }
+    await assert.rejects(f.command(task), /ENGINE_REQUIRED/)
+    await assert.rejects(
+      f.command({ ...roleInput, model: 'some-model' }),
+      /MODEL_CONFIG_INVALID/,
+    )
+
+    const claude = await f.run(
+      await f.command({
+        ...task,
+        engine: {
+          cli: 'claude',
+          selection: {
+            modelProfileRef: null,
+            model: 'chosen-model',
+            reasoningEffort: 'high',
+          },
+        },
+      }),
+    )
+
+    assert.equal(claude.roleSnapshot.cli, 'claude')
+    assert.equal(f.calls[0]!.adapter.id, 'claude')
+    assert.equal(f.calls[0]!.env?.ANTHROPIC_MODEL, 'chosen-model')
+    assert.equal(f.calls[0]!.env?.CLAUDE_REASONING_EFFORT, 'high')
+
+    const codex = await f.run(
+      await f.command({ ...task, engine: { cli: 'codex' } }),
+    )
+
+    assert.equal(codex.roleSnapshot.cli, 'codex')
+    assert.equal(f.calls[1]!.adapter.id, 'codex')
+    const { roles } = await f.snapshot()
+    assert.equal(roles.find((role) => role.id === roleId)?.cli, undefined)
+  } finally {
+    await f.cleanup()
   }
 })

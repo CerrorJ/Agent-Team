@@ -6,7 +6,7 @@ import { WorkspaceStore } from '../src/kernel/workspace-store.js'
 import { CommandLedger } from '../src/kernel/command-ledger.js'
 import { prepareCatalogCommand } from '../src/kernel/catalog-commands.js'
 import { RoleReadinessStore } from '../src/kernel/role-readiness-store.js'
-import { prepareRoleCommand } from '../src/kernel/role-commands.js'
+import { assertRoleCanExecute } from '../src/kernel/role-execution-guard.js'
 import {
   businessCommandSchema,
   roleVersionSchema,
@@ -52,7 +52,7 @@ const fixture = (source: RoleVersion = makeSource()) => {
   const ledger = new CommandLedger(store)
   store.transaction(() => {
     store.addRole(source)
-    new RoleReadinessStore(store).reset(source)
+    new RoleReadinessStore(store).register(source)
   })
 
   const command: Copy = {
@@ -91,18 +91,17 @@ const allRows = (database: DatabaseSync) =>
       .all(),
   }))
 
-test('复制完整固定配置但不继承受控就绪记录，独立ID/v1和不可执行草稿，原对象不改写', () => {
+test('复制完整固定配置但不继承停用状态，独立ID/v1且保存即可用，原对象不改写', () => {
   const f = fixture()
   try {
     const readiness = new RoleReadinessStore(f.store)
     f.store.transaction(() => {
       const original = readiness.read(f.source)
-      // 仅受控就绪夹具；不是已执行CLI或模型的证明。
       readiness.save({
         ...original,
         version: original.version + 1,
-        state: 'ready',
-        enabled: true,
+        state: 'disabled',
+        enabled: false,
         latestTrialRunId: randomUUID(),
       })
     })
@@ -139,26 +138,12 @@ test('复制完整固定配置但不继承受控就绪记录，独立ID/v1和不
     })
     assert.deepEqual(f.read(f.source.id), f.source)
     const state = readiness.read(copied)
-    assert.equal(state.state, 'draft')
-    assert.equal(state.enabled, false)
+    assert.equal(state.state, 'ready')
+    assert.equal(state.enabled, true)
+    assert.equal(readiness.read(f.source).enabled, false)
     assert.equal(state.latestTrialRunId, null)
     assert.deepEqual(f.store.snapshot().runs, before.runs)
     assert.deepEqual(f.store.snapshot().tasks, before.tasks)
-
-    const enabling = prepareRoleCommand({
-      store: f.store,
-      command: {
-        type: 'role.setEnabled',
-        roleId: result.id,
-        expectedRoleVersion: 1,
-        expectedReadinessVersion: state.version,
-        enabled: true,
-      },
-      dataDirectory: 'unused',
-    })
-
-    assert.throws(enabling, /ROLE_NOT_READY/)
-    assert.equal(readiness.read(copied).enabled, false)
   } finally {
     f.database.close()
   }
@@ -227,7 +212,7 @@ test('就绪写入或复制审计事件失败回滚角色、就绪、全部事�
   }
 })
 
-test('历史缺省字段归一到新副本，缺失技能保持引用但试运行守卫拒绝，不创建Run', () => {
+test('历史缺省字段归一到新副本，缺失技能保持引用但执行前拒绝，不创建Run', () => {
   const source = makeSource()
   delete source.slug
   delete source.inputRequirements
@@ -245,20 +230,7 @@ test('历史缺省字段归一到新副本，缺失技能保持引用但试运�
     assert.equal(copied.modelProfileSnapshot, null)
     assert.deepEqual(copied.skills, source.skills)
     assert.equal(JSON.stringify(f.read(source.id)), before)
-    assert.throws(
-      () =>
-        prepareRoleCommand({
-          store: f.store,
-          command: {
-            type: 'role.trial',
-            roleId: copied.id,
-            expectedRoleVersion: 1,
-            projectId: randomUUID(),
-          },
-          dataDirectory: 'unused',
-        }),
-      /NOT_FOUND/,
-    )
+    assert.throws(() => assertRoleCanExecute(f.store, copied.id), /NOT_FOUND/)
     assert.equal(f.store.snapshot().runs.length, 0)
   } finally {
     f.database.close()
@@ -376,7 +348,7 @@ test('真实嵌入协议复制固定模型历史版本，重启仍是同一草�
     assert.equal(snapshot.roles.filter((role) => role.id === id).length, 1)
     assert.equal(
       snapshot.roleReadiness.find((role) => role.roleId === id)?.enabled,
-      false,
+      true,
     )
     assert.equal(snapshot.runs.length, 0)
   } finally {

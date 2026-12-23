@@ -1,6 +1,5 @@
 import { isTerminalExecution } from '../domain/run-state.js'
 import { runSchema, taskSchema } from './business-contracts.js'
-import { finishRoleTrial } from './role-trial-state.js'
 import { finishRun, interruptRun, markUncertain } from './run-outcome.js'
 import { neverLaunched } from './run-process-evidence.js'
 import {
@@ -65,7 +64,6 @@ export const cancelQueuedRun = (store: WorkspaceStore, runId: string): void => {
       processState: 'confirmed_ended',
     })
     const task = store.get('tasks', run.taskId, taskSchema)
-    finishRoleTrial(store, run, false)
     store.updateTask({ ...task, version: task.version + 1, status: 'ready' })
   })
 }

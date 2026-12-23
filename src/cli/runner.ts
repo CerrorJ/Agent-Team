@@ -345,6 +345,7 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
           finalResult = {
             answer: observedAnswer,
             ...(event.humanRequest ? { humanRequest: event.humanRequest } : {}),
+            ...(event.teamDispatch ? { teamDispatch: event.teamDispatch } : {}),
             ...(resultSessionId ? { sessionId: resultSessionId } : {}),
             ...(observedStats ? { stats: observedStats } : {}),
           }

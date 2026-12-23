@@ -1,4 +1,4 @@
-import { dropProjectFeishuSchema } from '../src/kernel/project-feishu-schema.js'
+import { revertLatestSchemas } from './helpers/legacy-schema.js'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -50,7 +50,7 @@ const legacyDatabase = (
 
     store.transaction(() => store.addRole(role))
     database.exec(
-      dropProjectFeishuSchema +
+      revertLatestSchemas +
         'DROP TABLE role_feishu_messages; PRAGMA user_version=7',
     )
     // 实际VACUUM INTO备份采用独立日志格式；直接拷贝WAL主库不是合法便携备份。

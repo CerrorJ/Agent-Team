@@ -4,13 +4,10 @@ import {
   localKernelFixture,
   waitForRun,
 } from './helpers/local-kernel-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import { enableTestRole, teamFixture } from './helpers/team-fixture.js'
 
 test('删除（归档）角色：历史保留，不能再执行、修改或被新任务引用', async () => {
-  const fixture = await localKernelFixture(
-    async (options) => fulfillTrial(options) ?? { answer: '完成' },
-  )
+  const fixture = await localKernelFixture(async () => ({ answer: '完成' }))
 
   try {
     const roleId = await enableTestRole(fixture, '旧执行者')

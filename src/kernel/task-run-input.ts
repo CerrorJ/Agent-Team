@@ -1,16 +1,16 @@
 import {
   taskSchema,
   roleVersionSchema,
-  type RoleVersion,
   type Task,
 } from './business-contracts.js'
-import { ProductStore } from './product-store.js'
-import { modelProfileSchema } from './product-contracts.js'
+import { assertEngineModel, taskCli } from './task-engine.js'
+import type { EngineModel } from './task-engine-contracts.js'
 import {
   taskSupplementLimit,
   type TaskUpdateRunInput,
 } from './task-run-input-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
+import { assertDirectlyExecutable } from './execution-eligibility.js'
 import { assertTaskNotArchived } from './task-archive.js'
 
 /** 写入任务的下一次执行输入；Run 快照、审批和同一次 Run 的续接均独立保存。 */
@@ -20,26 +20,20 @@ export const updateTaskRunInput = (
 ) => {
   const task = store.get('tasks', command.taskId, taskSchema)
   assertTaskNotArchived(task)
-  const { supplement, modelProfileRef } = command
+  const { supplement, model } = command
 
   const existing = hasSavedSupplement(task, supplement)
-  if (existing && !newModelSelection(task, modelProfileRef))
-    return { id: task.id }
+  if (existing && !newModelSelection(task, model)) return { id: task.id }
 
   // 回执丢失后可能在同一条已保存消息上改选模型，仍需验证最新版本且只能更新模型。
   const newSupplement = existing ? undefined : supplement
 
   assertTaskInputEditable(task, { ...command, supplement: newSupplement })
-  if (modelProfileRef) {
-    const role = store.get('role_versions', task.roleId, roleVersionSchema)
-
-    resolveTaskModel(store, modelProfileRef, role.cli)
-  }
-
   store.updateTask(
     {
       ...task,
       version: task.version + 1,
+      status: reopens(task, newSupplement) ? 'ready' : task.status,
       ...(newSupplement
         ? {
             supplements: [
@@ -48,14 +42,35 @@ export const updateTaskRunInput = (
             ],
           }
         : {}),
-      ...(modelProfileRef === undefined
-        ? {}
-        : { runModelProfileRef: modelProfileRef }),
+      ...(model === undefined ? {} : selectedEngine(store, task, model)),
     },
     'task.run_input_changed',
   )
 
   return { id: task.id }
+}
+
+/** 新消息就是要求接着做：待验收和已完成的对话都回到可执行，不必先走一次退回。 */
+const reopens = (
+  task: Task,
+  supplement: TaskUpdateRunInput['supplement'],
+): boolean =>
+  task.status === 'done' ||
+  (task.status === 'in_review' && !!supplement && !task.parentTaskId)
+
+/** 首次改选模型时一并固定该对话的 CLI，并取代升级前的模型引用。 */
+const selectedEngine = (
+  store: WorkspaceStore,
+  task: Task,
+  model: EngineModel | null,
+): Pick<Task, 'engine' | 'runModelProfileRef'> => {
+  const role = store.get('role_versions', task.roleId, roleVersionSchema)
+  const cli = taskCli(store, task, role)
+  assertEngineModel(store, cli, model)
+  return {
+    engine: { cli, ...(model ? { selection: model } : {}) },
+    runModelProfileRef: null,
+  }
 }
 
 const hasSavedSupplement = (
@@ -72,13 +87,10 @@ const hasSavedSupplement = (
 
 const newModelSelection = (
   task: Task,
-  next: TaskUpdateRunInput['modelProfileRef'],
-): boolean => {
-  if (next === undefined) return false
-  const prior = task.runModelProfileRef
-
-  return prior?.id !== next?.id || prior?.version !== next?.version
-}
+  next: EngineModel | null | undefined,
+): boolean =>
+  next !== undefined &&
+  JSON.stringify(next) !== JSON.stringify(task.engine?.selection ?? null)
 
 const assertTaskInputEditable = (
   task: Task,
@@ -86,37 +98,17 @@ const assertTaskInputEditable = (
 ): void => {
   if (task.version !== command.expectedVersion)
     throw new Error('VERSION_CONFLICT')
-  if (task.purpose === 'role_trial' || task.purpose === 'team_parent')
-    throw new Error('TASK_NOT_EXECUTABLE')
-  if (task.status === 'done') throw new Error('TASK_INPUT_CLOSED')
+  assertDirectlyExecutable(task)
+  if (task.status === 'done') assertReopenable(task, command)
 
-  if (!command.supplement && command.modelProfileRef === undefined)
+  if (!command.supplement && command.model === undefined)
     throw new Error('VALIDATION_FAILED')
   if (command.supplement && task.supplements?.length === taskSupplementLimit)
     throw new Error('TASK_SUPPLEMENT_LIMIT')
 }
 
-export const captureTaskRole = (
-  store: WorkspaceStore,
-  task: Task,
-): RoleVersion => {
-  const role = store.get('role_versions', task.roleId, roleVersionSchema)
-  if (!task.runModelProfileRef) return role
-  const profile = resolveTaskModel(store, task.runModelProfileRef, role.cli)
-  return { ...role, model: profile.model, modelProfileSnapshot: profile }
-}
-
-const resolveTaskModel = (
-  store: WorkspaceStore,
-  ref: NonNullable<Task['runModelProfileRef']>,
-  cli: RoleVersion['cli'],
-) => {
-  const profile = new ProductStore(store).get(
-    'model_profiles',
-    ref,
-    modelProfileSchema,
-  )
-
-  if (profile.cli !== cli) throw new Error('CLI_MODEL_MISMATCH')
-  return profile
+/** 已完成的对话仍可继续发消息；编排子任务的结论已被下游引用，不能单独重开。 */
+const assertReopenable = (task: Task, command: TaskUpdateRunInput): void => {
+  if (!command.supplement || task.parentTaskId)
+    throw new Error('TASK_INPUT_CLOSED')
 }

@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, realpathSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { realpathSync } from 'node:fs'
+import { relative } from 'node:path'
 import { runGitCommand } from './git-command.js'
 import { verifyProjectDirectory } from './directory-identity.js'
 import type { Project, Run } from './business-contracts.js'
@@ -14,11 +14,11 @@ import {
 } from './git-workspace.js'
 
 /**
- * Run 的执行目录有三种：
+ * Run 的执行目录有两种：
  * - isolated：Git 项目，从基线拉独立分支与 worktree，交付含 diff；
  * - shared：注册时即为普通文件夹的项目，沿用原始 Agent-Team 的方式直接在项目目录执行，
- *   不隔离、不生成 diff，交付只有回答；同项目单写者由调度规则保证；
- * - scratch：普通文件夹项目的角色试运行，使用内核自有的空目录，不写入用户文件夹。
+ *   不隔离、不生成 diff，交付只有回答；同项目单写者由调度规则保证。
+ * 历史试运行记录中还有 scratch，只供读取，不再执行。
  */
 export type WorkspaceMode = NonNullable<Run['workspaceMode']>
 
@@ -42,7 +42,10 @@ const isRepositoryRoot = (path: string): boolean => {
 }
 
 /** observedDirectory 只进入配置指纹：旧项目没有身份记录，也能发现预检到启动之间的替换。 */
-export const inspectExecutionWorkspace = (project: Project) => {
+export const inspectExecutionWorkspace = (
+  project: Project,
+  resumedBaseline?: string,
+) => {
   const observedDirectory = verifyProjectDirectory(project)
   return sharedFolderProject(project)
     ? {
@@ -53,42 +56,46 @@ export const inspectExecutionWorkspace = (project: Project) => {
         observedDirectory,
       }
     : {
-        ...inspectProjectExecution(project),
+        ...inspectProjectExecution(project, resumedBaseline),
         workspaceMode: 'isolated' as const,
         observedDirectory,
       }
 }
 
-/** 共享目录没有基线；空字符串即表示该Run按共享目录或空目录执行。创建 Run 前在此拒绝已变化的目录。 */
-export const executionBaseline = (project: Project): string => {
+/**
+ * 共享目录没有基线；空字符串即表示该Run按共享目录或空目录执行。创建 Run 前在此拒绝已变化的目录。
+ * 续接的执行沿用首次基线，不再要求用户主工作区干净：它只在自己的隔离目录里继续。
+ */
+export const executionBaseline = (
+  project: Project,
+  resumedBaseline?: string,
+): string => {
   verifyProjectDirectory(project)
-  return sharedFolderProject(project) ? '' : projectBaseline(project)
+  if (sharedFolderProject(project)) return ''
+  return resumedBaseline || projectBaseline(project)
 }
 
 export const plannedRunWorkspace = (input: {
   project: Project
   baselineCommit: string
-  dataDirectory: string
-  run: { id: string; purpose?: string | undefined }
+  dataDirectory?: string | undefined
+  runId: string
+  source?: Run | undefined
 }): Pick<Run, 'workspaceMode' | 'executionBranch' | 'workDirectory'> => {
-  const { run } = input
+  const { runId, source, dataDirectory } = input
 
-  const owned = runWorkDirectory({
-    dataDirectory: input.dataDirectory,
-    runId: run.id,
-  })
-
-  if (input.baselineCommit)
+  if (input.baselineCommit && source)
     return {
-      executionBranch: `weftpilot/run-${run.id}`,
-      workDirectory: owned,
+      executionBranch: source.executionBranch,
+      workDirectory: source.workDirectory,
     }
-  if (run.purpose === 'role_trial')
+  if (input.baselineCommit) {
+    if (!dataDirectory) throw new Error('INVALID_WORKSPACE')
     return {
-      workspaceMode: 'scratch',
-      executionBranch: '',
-      workDirectory: owned,
+      executionBranch: `weftpilot/run-${runId}`,
+      workDirectory: runWorkDirectory({ dataDirectory, runId }),
     }
+  }
   return {
     workspaceMode: 'shared',
     executionBranch: '',
@@ -101,32 +108,23 @@ export const prepareRunWorkspace = (input: {
   run: Run
   dataDirectory: string
 }): void => {
-  const mode = runWorkspaceMode(input.run)
-  if (mode === 'isolated') {
+  if (runWorkspaceMode(input.run) === 'isolated') {
     // 登记后才初始化 Git 的普通文件夹仍要核对，避免在排队期间换入的仓库里建分支。
     verifyProjectDirectory(input.project)
+    if (input.run.resume) return validateRunContinuation(input)
     return prepareRunWorktree(input)
   }
-  if (mode === 'shared') return assertSharedDirectory(input.project, input.run)
-  assertOwnedDirectory(input.run, input.dataDirectory)
-  if (existsSync(input.run.workDirectory))
-    throw new Error('STATE_UNCERTAIN: 执行目录已存在，禁止覆盖或重放')
-  mkdirSync(input.run.workDirectory, { recursive: true, mode: 0o700 })
+  assertSharedDirectory(input.project, input.run)
 }
 
 export const validateWorkspaceContinuation = (input: {
   project: Project
   run: Run
   dataDirectory: string
-}): void => {
-  const mode = runWorkspaceMode(input.run)
-  if (mode === 'isolated') return validateRunContinuation(input)
-  if (mode === 'shared') return assertSharedDirectory(input.project, input.run)
-  const base = realpathSync.native(join(input.dataDirectory, 'worktrees'))
-  const actual = realpathSync.native(input.run.workDirectory)
-  if (relative(join(base, input.run.id), actual))
-    throw new Error('INVALID_WORKSPACE')
-}
+}): void =>
+  runWorkspaceMode(input.run) === 'isolated'
+    ? validateRunContinuation(input)
+    : assertSharedDirectory(input.project, input.run)
 
 /** 团队输入：共享目录里上游改动已在同一文件夹，不再应用补丁。 */
 export const applyWorkspaceInputs = (
@@ -157,9 +155,4 @@ const assertSharedDirectory = (project: Project, run: Run): void => {
   if (run.workDirectory !== project.repositoryPath)
     throw new Error('INVALID_WORKSPACE: 执行目录与项目登记不一致')
   verifyProjectDirectory(project)
-}
-
-const assertOwnedDirectory = (run: Run, dataDirectory: string): void => {
-  if (run.workDirectory !== runWorkDirectory({ dataDirectory, runId: run.id }))
-    throw new Error('INVALID_WORKSPACE: 执行目录与内核记录不一致')
 }

@@ -49,7 +49,7 @@ const archiveRole = (store: WorkspaceStore, command: ArchiveCommand) => {
   return { id: role.id }
 }
 
-/** 已归档角色不能再保存、试运行、启用、被新任务或新团队引用。 */
+/** 已归档角色不能再保存、启用、被新任务或新团队引用。 */
 export const assertNotArchived = (
   store: WorkspaceStore,
   role: RoleVersion,

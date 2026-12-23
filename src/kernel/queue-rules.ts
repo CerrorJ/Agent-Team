@@ -1,12 +1,14 @@
-import {
-  runSchema,
-  taskSchema,
-  type Run,
-  type RoleVersion,
-} from './business-contracts.js'
+import { runSchema, taskSchema, type Run } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
-/** 本机两槽、角色固定快照限定并发、每项目一位写者；未知进程封锁所属项目。 */
+/** 每个对话各占一个 CLI 进程；上限只为保护本机内存，不是业务规则。 */
+export const machineSlots = 8
+
+/**
+ * 与 Agent-Team 一致，对话之间互不等待，同一工作目录同时只有一位写者：
+ * Git 项目的每个对话有独立目录，普通文件夹项目的所有对话共用一个目录。
+ * 未知进程仍封锁所属项目，直到所有者核对。
+ */
 export const queueBlocker = (input: {
   store: WorkspaceStore
   run: Run
@@ -22,7 +24,7 @@ export const queueBlocker = (input: {
 /** 预检没有 Run；只读取相同的调度上下文，不用伪造 Run 参与判断。 */
 export const executionQueueBlocker = (input: {
   store: WorkspaceStore
-  run: { id?: string; projectId: string; roleSnapshot: RoleVersion }
+  run: { id?: string; projectId: string; workDirectory?: string | undefined }
   dependencyTaskIds: string[]
   reservedIds?: Set<string>
 }): Run['waitingReason'] => {
@@ -49,21 +51,9 @@ export const executionQueueBlocker = (input: {
         ['preparing', 'running', 'stopping'].includes(item.status)),
   )
 
-  if (active.some((item) => item.projectId === run.projectId))
+  if (active.some((item) => item.workDirectory === run.workDirectory))
     return 'project_busy'
-
-  const sameRole = active.filter(
-    (item) => item.roleSnapshot.id === run.roleSnapshot.id,
-  )
-
-  // 新角色版本不能扩大仍在执行的旧Run所固定的并发边界。
-  const roleLimit = Math.min(
-    run.roleSnapshot.maxConcurrency ?? 1,
-    ...sameRole.map((item) => item.roleSnapshot.maxConcurrency ?? 1),
-  )
-
-  if (sameRole.length >= roleLimit) return 'role_busy'
-  return active.length >= 2 ? 'capacity' : undefined
+  return active.length >= machineSlots ? 'capacity' : undefined
 }
 
 export const projectQueue = (store: WorkspaceStore): Run[] =>

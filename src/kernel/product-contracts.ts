@@ -5,6 +5,14 @@ const name = z.string().trim().min(1).max(200)
 const text = z.string().trim().min(1).max(20_000)
 const version = z.number().int().positive()
 export const cliIdSchema = z.enum(['codex', 'claude'])
+export const reasoningEffortSchema = z.enum([
+  '',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+])
 export const requirementPrioritySchema = z.enum(['low', 'medium', 'high'])
 export const requirementStageSchema = z.enum([
   'needs_clarification',
@@ -37,7 +45,7 @@ export const modelProfileSchema = z
       .string()
       .regex(/^model-[a-f0-9-]{36}$/)
       .nullable(),
-    reasoningEffort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']),
+    reasoningEffort: reasoningEffortSchema,
     createdAt: z.string().datetime(),
   })
   .strict()

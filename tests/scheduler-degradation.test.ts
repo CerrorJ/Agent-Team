@@ -11,7 +11,6 @@ import {
   localKernelFixture,
   waitForRun,
 } from './helpers/local-kernel-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import {
   createTask,
   heldExecution,
@@ -98,7 +97,7 @@ test('SQLite 写入失败进入可见降级：拒绝新执行，其他活动执�
       }),
       /SCHEDULER_DEGRADED/,
     )
-    assert.equal((await fixture.snapshot()).runs.length, 4)
+    assert.equal((await fixture.snapshot()).runs.length, 2)
 
     const active = (await fixture.snapshot()).runs.find(
       (run) => run.id === running,
@@ -235,10 +234,9 @@ const failSkillRemoval = () => {
 }
 
 test('共享技能目录清理失败只记到该 Run：保留成功结果，不降级，后续任务照常执行', async () => {
-  const fixture = await localKernelFixture(
-    async (options) => fulfillTrial(options) ?? { answer: '已完成' },
-    { skillFetch: skillFixtureFetch() },
-  )
+  const fixture = await localKernelFixture(async () => ({ answer: '已完成' }), {
+    skillFetch: skillFixtureFetch(),
+  })
 
   let restore = () => {}
   try {
@@ -262,27 +260,6 @@ test('共享技能目录清理失败只记到该 Run：保留成功结果，不�
       model: '',
       permission: 'workspace-write',
       skills: [{ id: skill.id, digest: skill.digest }],
-    })
-
-    const trial = await fixture.command({
-      type: 'role.trial',
-      roleId,
-      expectedRoleVersion: 1,
-      projectId,
-    })
-
-    await waitForRun(fixture.kernel, trial)
-
-    const readiness = (await fixture.snapshot()).roleReadiness.find(
-      (item) => item.roleId === roleId,
-    )!
-
-    await fixture.command({
-      type: 'role.setEnabled',
-      roleId,
-      expectedRoleVersion: 1,
-      expectedReadinessVersion: readiness.version,
-      enabled: true,
     })
 
     restore = failSkillRemoval()

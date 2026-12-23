@@ -8,7 +8,6 @@ import {
   localKernelFixture,
   waitForRun,
 } from './helpers/local-kernel-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import { enableTestRole } from './helpers/team-fixture.js'
 
 const profile = (cli: 'codex' | 'claude') => ({
@@ -23,12 +22,16 @@ const profile = (cli: 'codex' | 'claude') => ({
   reasoningEffort: '' as const,
 })
 
+const choose = (id: string) => ({
+  modelProfileRef: { id, version: 1 },
+  model: '',
+  reasoningEffort: '' as const,
+})
+
 test('任务补充与同 CLI 模型按 Run 固定，旧执行、角色配置和回执保持可追溯', async () => {
   const executions: Array<{ prompt: string; model: string | undefined }> = []
 
   const fixture = await localKernelFixture(async (options) => {
-    const trial = fulfillTrial(options)
-    if (trial) return trial
     executions.push({
       prompt: options.prompt,
       model: options.env?.OPENAI_MODEL,
@@ -56,13 +59,13 @@ test('任务补充与同 CLI 模型按 Run 固定，旧执行、角色配置和�
       taskId,
       expectedVersion: 1,
       supplement: { id: randomUUID(), text: '第一条补充' },
-      modelProfileRef: { id: firstProfile, version: 1 },
+      model: choose(firstProfile),
     } satisfies BusinessCommand
 
     await assert.rejects(
       fixture.command({
         ...update,
-        modelProfileRef: { id: invalidProfile, version: 1 },
+        model: choose(invalidProfile),
       }),
       /CLI_MODEL_MISMATCH/,
     )
@@ -111,33 +114,25 @@ test('任务补充与同 CLI 模型按 Run 固定，旧执行、角色配置和�
 
     const state = await fixture.snapshot()
     const task = state.tasks.find((item) => item.id === taskId)!
-    const delivery = state.deliveries.find((item) => item.runId === runId)!
     await fixture.command({
       type: 'task.updateRunInput',
       taskId,
       expectedVersion: task.version,
       supplement: update.supplement,
-      modelProfileRef: null,
+      model: null,
     })
 
     const reset = (await fixture.snapshot()).tasks.find(
       (item) => item.id === taskId,
     )!
 
-    assert.equal(reset.runModelProfileRef, null)
+    assert.equal(reset.engine?.selection, undefined)
     assert.equal(reset.supplements?.length, 1)
     await fixture.command({
       type: 'task.updateRunInput',
       taskId,
       expectedVersion: reset.version,
       supplement: { id: randomUUID(), text: '只供下次执行的补充' },
-    })
-    await fixture.command({
-      type: 'delivery.accept',
-      deliveryId: delivery.id,
-      expectedTaskVersion: reset.version + 1,
-      decision: 'returned',
-      reason: '核验下次执行的输入',
     })
 
     const retryId = await fixture.command({

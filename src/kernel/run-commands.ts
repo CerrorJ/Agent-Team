@@ -14,12 +14,13 @@ import {
   plannedRunWorkspace,
 } from './run-workspace.js'
 import type { WorkspaceStore } from './workspace-store.js'
-import { captureTaskConfiguration } from './run-snapshots.js'
+import { captureBusinessConfiguration } from './run-snapshots.js'
 import { assertTaskCanStart, taskForStart } from './execution-eligibility.js'
 import { retryFeedback } from './run-feedback.js'
 import { assertExecutionFingerprint } from './execution-plan.js'
-import { finishRoleTrial } from './role-trial-state.js'
 import { stopWaitingRun } from './human-stop.js'
+import { activeMemberRun, stopWaitingLead } from './team-stop.js'
+import { createResume, resumableRun } from './conversation-resume.js'
 
 export type RunCommand = Extract<
   BusinessCommand,
@@ -36,12 +37,15 @@ export const prepareRunCommand = (input: {
   const task = taskForStart(store, command)
   const project = store.get('projects', task.projectId, projectSchema)
 
+  const source = resumableRun(store, task)
+
   const repository = command.expectedConfigurationFingerprint
-    ? inspectExecutionWorkspace(project)
+    ? inspectExecutionWorkspace(project, source?.baselineCommit)
     : undefined
 
   const baselineCommit =
-    repository?.baselineCommit ?? executionBaseline(project)
+    repository?.baselineCommit ??
+    executionBaseline(project, source?.baselineCommit)
 
   return () => {
     assertExecutionFingerprint(store, command, repository)
@@ -50,6 +54,7 @@ export const prepareRunCommand = (input: {
       task,
       baselineCommit,
       dataDirectory: input.dataDirectory,
+      source,
     })
   }
 }
@@ -58,9 +63,12 @@ export const createTaskRun = (input: {
   store: WorkspaceStore
   task: Task
   baselineCommit: string
-  dataDirectory: string
+  /** 沿用已有目录时不需要。 */
+  dataDirectory?: string
+  /** 同一对话上一次真正启动过的执行；缺省时新建目录与会话。 */
+  source?: Run | undefined
 }) => {
-  const { store, task } = input
+  const { store, task, source } = input
   assertTaskCanStart(store, task)
 
   const previous = store
@@ -68,6 +76,7 @@ export const createTaskRun = (input: {
     .filter((run) => run.taskId === task.id)
 
   const id = randomUUID()
+  const configuration = captureBusinessConfiguration(store, task)
 
   const run: Run = {
     id,
@@ -77,15 +86,19 @@ export const createTaskRun = (input: {
     attempt: previous.length + 1,
     retryOfRunId: previous.at(-1)?.id ?? null,
     status: 'queued',
-    ...captureTaskConfiguration(store, task, id),
+    ...configuration,
+    purpose: 'task',
+    ...(task.collaboration ? { teamRound: 0 } : {}),
     baselineCommit: input.baselineCommit,
     feedbackSnapshot: retryFeedback(store, previous.at(-1)),
     ...plannedRunWorkspace({
       project: store.get('projects', task.projectId, projectSchema),
       baselineCommit: input.baselineCommit,
       dataDirectory: input.dataDirectory,
-      run: { id, purpose: task.purpose },
+      runId: id,
+      source,
     }),
+    ...resumeFields({ store, source, task }, configuration.roleSnapshot),
     createdAt: new Date().toISOString(),
     startedAt: null,
     endedAt: null,
@@ -102,6 +115,14 @@ export const createTaskRun = (input: {
   return { id }
 }
 
+const resumeFields = (
+  input: { store: WorkspaceStore; source: Run | undefined; task: Task },
+  role: Run['roleSnapshot'],
+): Pick<Run, 'resume'> => {
+  const { source } = input
+  return source ? { resume: createResume({ ...input, source, role }) } : {}
+}
+
 const stopRun = (
   store: WorkspaceStore,
   command: Extract<RunCommand, { type: 'run.stop' }>,
@@ -110,6 +131,16 @@ const stopRun = (
   if (run.version !== command.expectedVersion)
     throw new Error('VERSION_CONFLICT: 执行已改变')
   if (run.processState === 'uncertain') throw new Error('STATE_UNCERTAIN')
+  if (run.status === 'waiting_team') {
+    const member = activeMemberRun(store, run)
+    if (member) stopActiveRun(store, member)
+    stopWaitingLead(store, run)
+    return { id: run.id }
+  }
+  return stopActiveRun(store, run)
+}
+
+const stopActiveRun = (store: WorkspaceStore, run: Run): { id: string } => {
   if (['waiting_input', 'waiting_approval'].includes(run.status)) {
     stopWaitingRun(store, run)
     return { id: run.id }
@@ -124,7 +155,6 @@ const stopRun = (
     processState: status === 'cancelled' ? 'confirmed_ended' : run.processState,
   })
   if (status === 'cancelled') {
-    finishRoleTrial(store, run, false)
     const task = store.get('tasks', run.taskId, taskSchema)
     store.updateTask({ ...task, version: task.version + 1, status: 'ready' })
   }

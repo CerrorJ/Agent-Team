@@ -376,7 +376,6 @@ test('重复启动不改写仍待确认的记录；对账后可创建新 Run，�
       store.updateTask({
         ...task,
         version: task.version + 1,
-        purpose: 'role_trial',
       }),
     )
 

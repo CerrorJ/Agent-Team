@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createTask, startTask } from './helpers/scheduler-fixture.js'
-import { fulfillTrial } from './helpers/role-trial-fixture.js'
 import { teamFixture } from './helpers/team-fixture.js'
 import { waitForRun } from './helpers/local-kernel-fixture.js'
 
 test('退出因本次待确认执行失败后，只放行对账；对账完成即可退出', async () => {
   const fixture = await teamFixture(async (options) => {
-    const trial = fulfillTrial(options)
-    if (trial) return trial
     throw new Error('STATE_UNCERTAIN')
   })
 

@@ -4,6 +4,7 @@ import { initializeHumanSchema } from './human-schema.js'
 import { initializeFeishuSchema } from './feishu-schema.js'
 import { initializeSkillSchema } from './skill-schema.js'
 import { initializeProjectFeishuSchema } from './project-feishu-schema.js'
+import { initializeTeamSchema } from './team-schema.js'
 import { initializeRoleFeishuSchema } from './role-feishu-schema.js'
 
 /** M1 新增表与旧生命周期事件分离，迁移只新增，不改写 M0 历史。 */
@@ -97,6 +98,7 @@ const migrations: readonly SchemaMigration[] = [
   // v13 扩展任务及 Run 的 JSON 输入快照，旧内核不得读取写入新字段的工作区。
   contractGate(13),
   { version: 14, apply: initializeProjectFeishuSchema },
+  { version: 15, apply: initializeTeamSchema },
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

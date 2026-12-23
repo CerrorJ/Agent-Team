@@ -426,7 +426,11 @@ export class ClaudeAdapter implements CliAdapter {
       ]
     }
     if (this.controlledPolicy?.humanRequests) {
-      const structured = parseStructuredHumanOutput(event.structured_output)
+      const structured = parseStructuredHumanOutput(
+        event.structured_output,
+        this.controlledPolicy.teamDispatch,
+      )
+
       if (structured.type !== 'result') return [structured]
       const stats = parseStats(event)
       return [

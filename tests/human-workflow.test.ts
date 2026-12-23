@@ -311,11 +311,14 @@ test('澄清拒绝缺题/重复题，不自动选推荐项，所有者自由文�
 
 test('等待态重启不重放CLI；停止撤销请求，重试另建Run，旧决定不能污染新Run', async () => {
   let calls = 0
+  let waitingSession: string | undefined
 
   const fixture = await teamFixture(async (options) => {
     calls++
     assert.equal(options.sessionId, undefined)
-    return approval()
+    const result = approval()
+    waitingSession = result.sessionId
+    return result
   })
 
   let restored: ReturnType<typeof createKernel> | undefined
@@ -343,7 +346,9 @@ test('等待态重启不重放CLI；停止撤销请求，重试另建Run，旧�
       sourceCommit: 'a'.repeat(40),
       execute: async (options) => {
         calls++
-        assert.equal(options.sessionId, undefined)
+        // 对话续接原会话，但原请求已随停止撤销，提示必须要求重新请求审批。
+        assert.equal(options.sessionId, waitingSession)
+        assert.match(options.prompt, /必须为本次 Run 重新请求/)
         return { answer: '新Run端口结果' }
       },
     })
