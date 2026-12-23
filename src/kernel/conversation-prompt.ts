@@ -32,8 +32,18 @@ export const conversationPrompt = (store: WorkspaceStore, run: Run): string => {
     ? followUpMessage(store, followUp, run)
     : executionPrompt(run) + runInputContext(store, run)
 
-  return message + teamContext(store, task, { run, followUp: !!followUp })
+  return (
+    message +
+    scheduleContext(run) +
+    teamContext(store, task, { run, followUp: !!followUp })
+  )
 }
+
+/** 每轮内容相同，不说明的话模型会当成重复消息，只回答“已经完成”。 */
+const scheduleContext = (run: Run): string =>
+  run.scheduledFor
+    ? `\n这是定时任务的新一轮执行，计划触发时间：${run.scheduledFor}。请直接按任务要求重新执行一遍，不要用之前的结论代替。`
+    : ''
 
 const teamContext = (
   store: WorkspaceStore,

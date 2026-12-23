@@ -13,6 +13,7 @@ import {
   teamVersionSchema,
 } from './product-contracts.js'
 import { roleReadinessSchema } from './role-contracts.js'
+import { scheduleRunSchema, scheduleSchema } from './schedule-contracts.js'
 import { activitySchema } from './activity-contracts.js'
 import { humanRequestSchema } from './human-contracts.js'
 import { feishuBindingSchema } from './feishu-contracts.js'
@@ -40,6 +41,9 @@ export const workspaceSnapshotSchema = z
     skillSources: z.array(skillSourceSchema).default([]),
     skillImports: z.array(skillImportSchema).default([]),
     skills: z.array(skillPackageSchema).default([]),
+    schedules: z.array(scheduleSchema).default([]),
+    /** 每个定时任务最近 10 条运行记录，新的在前。 */
+    scheduleRuns: z.array(scheduleRunSchema).default([]),
     logs: z.array(activitySchema),
   })
   .strict()

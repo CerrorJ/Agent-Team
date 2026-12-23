@@ -70,7 +70,7 @@ export const prepareTeamCommand = (input: {
   }
 }
 
-const createTeamTask = (
+export const createTeamTask = (
   store: WorkspaceStore,
   command: Plan,
 ): { id: string } => {

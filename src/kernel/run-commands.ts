@@ -67,6 +67,7 @@ export const createTaskRun = (input: {
   dataDirectory?: string
   /** 同一对话上一次真正启动过的执行；缺省时新建目录与会话。 */
   source?: Run | undefined
+  scheduledFor?: string
 }) => {
   const { store, task, source } = input
   assertTaskCanStart(store, task)
@@ -88,7 +89,7 @@ export const createTaskRun = (input: {
     status: 'queued',
     ...configuration,
     purpose: 'task',
-    ...(task.collaboration ? { teamRound: 0 } : {}),
+    ...originFields(task, input.scheduledFor),
     baselineCommit: input.baselineCommit,
     feedbackSnapshot: retryFeedback(store, previous.at(-1)),
     ...plannedRunWorkspace({
@@ -114,6 +115,14 @@ export const createTaskRun = (input: {
   })
   return { id }
 }
+
+const originFields = (
+  task: Task,
+  scheduledFor: string | undefined,
+): Pick<Run, 'teamRound' | 'scheduledFor'> => ({
+  ...(task.collaboration ? { teamRound: 0 } : {}),
+  ...(scheduledFor ? { scheduledFor } : {}),
+})
 
 const resumeFields = (
   input: { store: WorkspaceStore; source: Run | undefined; task: Task },

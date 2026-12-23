@@ -23,6 +23,7 @@ export const createHandshake = (sourceCommit: string): KernelHandshake => {
       'role-engine-separation',
       'conversation-resume',
       'team-autonomy',
+      'schedules',
       'role-configuration',
       'role-copy',
       'task-preflight',

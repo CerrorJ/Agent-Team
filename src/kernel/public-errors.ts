@@ -55,6 +55,8 @@ const messages: Record<string, string> = {
   PROVIDER_AUTH_FAILED: '模型服务拒绝了登录或密钥，请重新登录 CLI 或检查密钥',
   PROVIDER_CONFIG_INVALID: '模型名称或服务地址不可用，请检查模型配置',
   PROVIDER_UNAVAILABLE: '模型服务暂时不可用，请稍后重试',
+  SCHEDULE_RULE_INVALID: '执行时间的写法无效，或不会再触发，请检查后重试',
+  SCHEDULE_TIME_PAST: '执行时间已过，请选择之后的时间',
   TEAM_PLAN_INVALID: '团队计划包含重复或无效的子任务引用',
   TEAM_DEPENDENCY_CYCLE: '子任务不能形成循环依赖',
   TEAM_NOT_STARTED: '请先启动所属团队任务',

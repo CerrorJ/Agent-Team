@@ -27,6 +27,7 @@ import { projectQueue } from './queue-rules.js'
 import { HumanStore } from './human-store.js'
 import { FeishuStore } from './feishu-store.js'
 import { SkillStore } from './skill-store.js'
+import { ScheduleStore } from './schedule-store.js'
 
 export type ObjectTable =
   'projects' | 'role_versions' | 'tasks' | 'runs' | 'deliveries' | 'acceptances'
@@ -235,11 +236,21 @@ export class WorkspaceStore {
         acceptances: this.list('acceptances', acceptanceSchema),
         ...new ProductStore(this).snapshot(),
         ...new SkillStore(this).snapshot(),
+        ...this.scheduleSnapshot(),
         logs: this.activity(),
         humanRequests: new HumanStore(this).list(),
         feishuBinding: new FeishuStore(this).binding(),
       }),
     )
+  }
+
+  /** 备份预览会以只读方式打开 v16 之前的数据，那时还没有定时任务表。 */
+  private scheduleSnapshot() {
+    const version = Number(
+      this.database.prepare('PRAGMA user_version').get()?.user_version,
+    )
+
+    return version < 16 ? {} : new ScheduleStore(this).snapshot()
   }
 
   activity(runId?: string): {

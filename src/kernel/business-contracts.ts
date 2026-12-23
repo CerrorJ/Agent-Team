@@ -21,6 +21,7 @@ import {
 } from './feishu-contracts.js'
 import { skillCommandSchemas, skillReferenceSchema } from './skill-contracts.js'
 import { taskUpdateRunInputSchema } from './task-run-input-contracts.js'
+import { scheduleCommandSchemas } from './schedule-contracts.js'
 
 export * from './workspace-objects.js'
 
@@ -32,6 +33,7 @@ const version = z.number().int().positive()
 export const businessCommandSchema = z.discriminatedUnion('type', [
   ...humanCommandSchemas,
   ...teamCommandSchemas,
+  ...scheduleCommandSchemas,
   taskUpdateRunInputSchema,
   projectConfigureCommandSchema,
   projectConfirmDirectoryCommandSchema,

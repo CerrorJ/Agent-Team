@@ -174,9 +174,7 @@ export const prepareRunWorktree = (input: {
     throw new Error('GIT_BASELINE_CHANGED: 排队期间基准已改变，请创建新执行')
   if (existsSync(run.workDirectory))
     throw new Error('STATE_UNCERTAIN: 执行目录已存在，禁止覆盖或重放')
-  // checkout 会触发 post-checkout；只对本次调用禁用，不能改写用户仓库配置。
-  const hooks = mkdtempSync(join(tmpdir(), 'weftpilot-empty-hooks-'))
-  try {
+  withoutHooks((hooks) =>
     git(project.repositoryPath, [
       '-c',
       `core.hooksPath=${hooks}`,
@@ -186,7 +184,15 @@ export const prepareRunWorktree = (input: {
       run.executionBranch,
       run.workDirectory,
       run.baselineCommit,
-    ])
+    ]),
+  )
+}
+
+/** checkout 与 merge 会触发 Hook；只对本次调用禁用，不改写用户仓库配置。 */
+export const withoutHooks = (operation: (hooks: string) => unknown): void => {
+  const hooks = mkdtempSync(join(tmpdir(), 'weftpilot-empty-hooks-'))
+  try {
+    operation(hooks)
   } finally {
     rmdirSync(hooks)
   }

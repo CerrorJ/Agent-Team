@@ -26,14 +26,16 @@ export * from './restore-contracts.js'
 export * from './feishu-restore-contracts.js'
 export * from './diagnostic-contracts.js'
 export * from './task-run-input-contracts.js'
+export * from './schedule-contracts.js'
+export type { ScheduleRule } from '../domain/schedule-rule.js'
 export * from './task-timeline-contracts.js'
 export * from './live-cli-contracts.js'
 export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.23.0'
-export const DATA_SCHEMA_VERSION = 15
+export const KERNEL_VERSION = '0.24.0'
+export const DATA_SCHEMA_VERSION = 16
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -225,6 +227,7 @@ export const handshakeSchema = z
         'role-engine-separation',
         'conversation-resume',
         'team-autonomy',
+        'schedules',
         'role-configuration',
         'role-copy',
         'task-preflight',

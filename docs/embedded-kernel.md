@@ -40,3 +40,5 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.19.0 新增两项：其一，`role.archive { roleId, expectedReadinessVersion }` 删除（归档）角色。就绪记录写入 `archivedAt` 后不再随配置版本重置；已归档角色不能保存、试运行、启用、执行、被新任务或新团队引用（`ROLE_ARCHIVED`），历史 Run 的角色快照不变。内置执行者（`BUILTIN_ROLE_FIXED`）、仍在某个团队最新版本中的角色（`ROLE_IN_TEAM`）和有未结束执行的角色（`ROLE_RUN_ACTIVE`）不能归档。其二，`workspace.runPreview` 增加 `steps`（最多 80 条，含 `label`、可选 `detail` 与 `running/done/failed` 状态）和 `omittedSteps`，来自 CLI 的工具开始/结束事件，只保存在内存中、执行结束即丢弃；原有活动记录仍只保存工具名。协议与数据版本保持为 1 和 13。
 
 0.23.0 对话续接、角色与 CLI 分离、自主协作和按目录并发，见[桌面对话与自主协作](desktop-conversations.md)。角色试运行命令已移除，上文关于试运行、启用门禁和同项目单写者的描述只适用于更早版本。数据版本升为 15。
+
+0.24.0 新增定时任务，见[桌面定时任务](desktop-schedules.md)。能力名 `schedules`，数据版本升为 16，只新增 `schedules` 与 `schedule_runs` 两张表。

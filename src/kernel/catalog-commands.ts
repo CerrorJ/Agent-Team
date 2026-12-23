@@ -139,7 +139,7 @@ export const assertProjectRequirement = (
     throw new Error('CROSS_PROJECT_REFERENCE')
 }
 
-const createTask = (
+export const createTask = (
   store: WorkspaceStore,
   command: Extract<BusinessCommand, { type: 'task.create' }>,
 ) => {

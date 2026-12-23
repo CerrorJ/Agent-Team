@@ -12,6 +12,10 @@ import {
   runWorkDirectory,
   validateRunContinuation,
 } from './git-workspace.js'
+import {
+  fastForwardRunWorktree,
+  latestCleanBaseline,
+} from './schedule-worktree.js'
 
 /**
  * Run 的执行目录有两种：
@@ -75,6 +79,17 @@ export const executionBaseline = (
   return resumedBaseline || projectBaseline(project)
 }
 
+/** 仅定时任务的后续轮次使用；没有更新的提交，或目录里还有改动时返回 undefined。 */
+export const refreshedBaseline = (
+  project: Project,
+  source: Run,
+): string | undefined => {
+  verifyProjectDirectory(project)
+  return source.baselineCommit
+    ? latestCleanBaseline(project, source)
+    : undefined
+}
+
 export const plannedRunWorkspace = (input: {
   project: Project
   baselineCommit: string
@@ -111,7 +126,11 @@ export const prepareRunWorkspace = (input: {
   if (runWorkspaceMode(input.run) === 'isolated') {
     // 登记后才初始化 Git 的普通文件夹仍要核对，避免在排队期间换入的仓库里建分支。
     verifyProjectDirectory(input.project)
-    if (input.run.resume) return validateRunContinuation(input)
+    if (input.run.resume) {
+      validateRunContinuation(input)
+      if (input.run.scheduledFor) fastForwardRunWorktree(input.run)
+      return
+    }
     return prepareRunWorktree(input)
   }
   assertSharedDirectory(input.project, input.run)

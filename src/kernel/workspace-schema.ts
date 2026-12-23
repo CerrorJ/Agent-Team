@@ -6,6 +6,7 @@ import { initializeSkillSchema } from './skill-schema.js'
 import { initializeProjectFeishuSchema } from './project-feishu-schema.js'
 import { initializeTeamSchema } from './team-schema.js'
 import { initializeRoleFeishuSchema } from './role-feishu-schema.js'
+import { initializeScheduleSchema } from './schedule-schema.js'
 
 /** M1 新增表与旧生命周期事件分离，迁移只新增，不改写 M0 历史。 */
 const workspaceSchemaV2 = `
@@ -99,6 +100,7 @@ const migrations: readonly SchemaMigration[] = [
   contractGate(13),
   { version: 14, apply: initializeProjectFeishuSchema },
   { version: 15, apply: initializeTeamSchema },
+  { version: 16, apply: initializeScheduleSchema },
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

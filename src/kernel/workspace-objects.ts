@@ -166,6 +166,8 @@ export const runSchema = z
       })
       .strict()
       .optional(),
+    /** 由定时任务发起时记录计划触发时间。 */
+    scheduledFor: z.string().datetime().optional(),
     createdAt: z.string().datetime(),
     startedAt: z.string().datetime().nullable(),
     endedAt: z.string().datetime().nullable(),
