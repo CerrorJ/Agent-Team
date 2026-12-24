@@ -16,6 +16,7 @@ import { finishRun, RunSettlementError } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import { clearRunPreview } from './live-cli.js'
+import { recordRunUsage } from './run-usage.js'
 import { executionFailureCode } from './execution-failure.js'
 import { backendLimits } from './backend-limits.js'
 import { buildRunCliOptions } from './run-cli-options.js'
@@ -53,9 +54,10 @@ export const executeQueuedRun = async (
     })
     staged = run
     prepareRunSkills({ store, run, dataDirectory: input.dataDirectory })
-    // M1 不加载项目自定义 CLI 扩展，避免外部 MCP/Hook 绕过既定工具权限。
+    // 项目自带的 Codex 配置可以加载 MCP，会绕过只读角色的沙箱。
     if (
       run.roleSnapshot.cli === 'codex' &&
+      run.roleSnapshot.permission === 'read-only' &&
       existsSync(join(run.workDirectory, '.codex/config.toml'))
     )
       throw new Error('CAPABILITY_UNSUPPORTED')
@@ -67,6 +69,7 @@ export const executeQueuedRun = async (
     )
 
     backendLimits.clear(run.roleSnapshot)
+    recordRunUsage(store, runId, result.stats)
     verifyRunSkills(store, run)
 
     finishRun({ store, runId, result, dataDirectory: input.dataDirectory })

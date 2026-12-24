@@ -119,7 +119,7 @@ export class EmbeddedKernel {
         sourceCommit: options.sourceCommit,
       })
       this.emit('kernel.started')
-      if (!this.service.silent) this.roleFeishu.projects.restore()
+      if (!this.service.silent) this.roleFeishu.restore()
     } catch (error) {
       this.journal.close()
       throw error
@@ -236,7 +236,7 @@ export class EmbeddedKernel {
   private activate(): { activation: 'active' } {
     if (this.service.silent) {
       this.service.activate()
-      this.roleFeishu.projects.restore()
+      this.roleFeishu.restore()
     }
     return { activation: 'active' }
   }
@@ -245,8 +245,8 @@ export class EmbeddedKernel {
     if (input.action === 'confirm') {
       this.service.assertWritable()
       this.restored.confirm(input)
-      // 私聊渠道沿用显式连接；项目话题群在确认后按正常启动方式恢复。
-      this.roleFeishu.projects.restore()
+      // 确认后按正常启动方式恢复私聊与项目话题群。
+      this.roleFeishu.restore()
     }
     return this.restored.status()
   }

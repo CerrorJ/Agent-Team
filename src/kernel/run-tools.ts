@@ -31,11 +31,32 @@ const ownsSpecs = (store: WorkspaceStore, role: Run['roleSnapshot']): boolean =>
 /** 相对时间要靠当前时刻换算；方案规则每段重申，避免只在回复里罗列路径。 */
 export const runToolContext = (run: Run, now = new Date()): string =>
   [
+    run.roleSnapshot.permission === 'workspace-write'
+      ? `\n${commandPolicy(run)}`
+      : '',
     run.appTools?.includes(SCHEDULE_TOOL)
       ? `\n当前时间：${formatLocalDateTime(now)}（时区 ${localTimezone()}）。`
       : '',
     run.appTools?.includes(SPEC_TOOL) ? `\n${specPolicy}` : '',
   ].join('')
+
+/** 命令以用户的账号权限运行、没有系统级拦截，边界每段重申；前台与审批规则取自 Agent-Team。 */
+const commandPolicy = (run: Run): string =>
+  [
+    '命令执行规则（必须遵守）：',
+    '- 所有命令与测试必须在前台同步运行并等待退出，严禁用 &、nohup、disown 或 run_in_background 派发到后台。',
+    '- 重启服务、删除工作目录以外的文件、修改生产配置、数据库写操作、推送代码或对外发布等可能影响服务与数据安全的操作，必须先提交单次操作审批，获批后才能执行；用户在本次对话中已明确要求的那一步除外。',
+    ...(run.workspaceMode === 'shared'
+      ? []
+      : [
+          '- 当前目录是本次对话专用的 Git 工作树：不要切换或删除当前分支，也不要改动用户的主工作目录。',
+        ]),
+    ...(run.roleSnapshot.cli === 'claude' &&
+    (run.roleSnapshot.modelProfileSnapshot?.provider ?? 'cli-managed') !==
+      'cli-managed'
+      ? ['- 工作目录中有 CLAUDE.md 时，先阅读并遵守其中的项目约定。']
+      : []),
+  ].join('\n')
 
 const localTimezone = (): string =>
   Intl.DateTimeFormat().resolvedOptions().timeZone

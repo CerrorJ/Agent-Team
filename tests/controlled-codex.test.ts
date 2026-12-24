@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CodexAdapter } from '../src/cli/codex-adapter.js'
 
-test('桌面 Codex 明确权限，不绕过沙箱，也不生成旧服务 MCP 配置', () => {
+test('Codex 可写角色不用沙箱并沿用本机配置，只读角色留在沙箱内', () => {
   const adapter = new CodexAdapter({ permission: 'workspace-write' })
 
   const args = adapter.buildArgs('测试 & 不解释', 'stdin', {
@@ -10,10 +10,19 @@ test('桌面 Codex 明确权限，不绕过沙箱，也不生成旧服务 MCP �
   })
 
   assert.equal(args.at(-1), '-')
-  assert.deepEqual(args.slice(0, 2), ['--sandbox', 'workspace-write'])
-  assert.ok(args.includes('--ignore-user-config'))
-  assert.ok(args.includes('--ignore-rules'))
-  assert.ok(!args.some((arg) => /bypass|yolo|profile/.test(arg)))
+  assert.ok(args.includes('--dangerously-bypass-approvals-and-sandbox'))
+  assert.equal(args.includes('--sandbox'), false)
+  assert.equal(args.includes('--ignore-user-config'), false)
+
+  const read = new CodexAdapter({ permission: 'read-only' }).buildArgs(
+    '测试',
+    'stdin',
+  )
+
+  assert.deepEqual(read.slice(0, 2), ['--sandbox', 'read-only'])
+  assert.ok(read.includes('--ignore-user-config'))
+  assert.ok(read.includes('--ignore-rules'))
+  assert.ok(!read.some((arg) => /bypass|yolo|profile/.test(arg)))
   const resumed = adapter.buildResumeArgs('继续', 'abc-session', 'stdin')
   assert.ok(resumed.includes('resume'))
   assert.ok(resumed.includes('abc-session'))

@@ -71,7 +71,11 @@ const fixture = (source: RoleVersion = makeSource()) => {
     copy: (value: Copy = command, key = randomUUID()) =>
       ledger.execute(
         { key, command: value },
-        prepareCatalogCommand({ store, command: value }),
+        prepareCatalogCommand({
+          dataDirectory: 'unused',
+          store,
+          command: value,
+        }),
       ),
     read: (id: string) => store.get('role_versions', id, roleVersionSchema),
   }

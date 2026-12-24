@@ -1,4 +1,11 @@
 import type { Task, Run } from './business-contracts.js'
+import {
+  canStopFromCard,
+  runFailure,
+  runStatusTemplate,
+  runUsageLine,
+  statusLabel,
+} from './feishu-card-status.js'
 import type { HumanRequest } from './human-contracts.js'
 
 const text = (content: string) => ({
@@ -17,32 +24,64 @@ export const taskStatusCard = (input: {
   delivery?: string
   bindingVersion: number
   bindingId?: string
-}) => ({
-  schema: '2.0',
-  config: { update_multi: true },
-  header: {
-    title: text(`${input.projectName ?? '拾线'} · ${input.task.title}`),
-    template: 'blue',
+}) => {
+  const { run, bindingId } = input
+  const title = [input.projectName, input.task.title].filter(Boolean)
+  const usage = runUsageLine(run)
+  return {
+    schema: '2.0',
+    config: { update_multi: true },
+    header: {
+      title: text(title.join(' · ')),
+      template: runStatusTemplate(run),
+    },
+    body: {
+      elements: [
+        paragraph(statusLine(input.task, run)),
+        ...(runFailure(run) ? [paragraph(runFailure(run))] : []),
+        ...(input.delivery ? answerElements(input.delivery) : []),
+        // 已有结论的请求不再占用版面，交付正文优先。
+        ...(input.delivery && input.request?.status !== 'pending'
+          ? []
+          : requestElements(input.request, input.bindingVersion, bindingId)),
+        ...(usage ? [paragraph(usage)] : []),
+        ...(bindingId && canStopFromCard(run)
+          ? [stopButton(run.id, bindingId)]
+          : []),
+        paragraph(
+          '回复这个话题可以继续对话；完整过程和代码改动请在拾线桌面查看。',
+        ),
+      ],
+    },
+  }
+}
+
+const statusLine = (task: Task, run: Run | undefined): string =>
+  [
+    statusLabel(task, run),
+    ...(run ? [run.roleSnapshot.name, `第 ${String(run.attempt)} 次执行`] : []),
+  ].join(' · ')
+
+const answerLimit = 6000
+
+/** 飞书卡片有大小上限；回答里的 @ 标签按原文显示，不能借此提醒群成员。 */
+const answerElements = (answer: string): unknown[] => [
+  {
+    tag: 'markdown',
+    content: answer.slice(0, answerLimit).replace(/<(?=\/?at\b)/gi, '&#60;'),
   },
-  body: {
-    elements: [
-      paragraph(
-        `任务状态：${input.task.status}\n执行状态：${input.run?.status ?? '未执行'}\n任务 ID：${input.task.id}`,
-      ),
-      ...(input.projectName && input.run
-        ? [
-            paragraph(
-              `执行者：${input.run.roleSnapshot.name} · 第 ${input.run.attempt} 次执行`,
-            ),
-          ]
-        : []),
-      ...(input.delivery
-        ? [paragraph(`交付摘要：${input.delivery.slice(0, 500)}`)]
-        : []),
-      ...requestElements(input.request, input.bindingVersion, input.bindingId),
-      paragraph('执行成功与验收分开。完整日志、交付与验收请在拾线桌面查看。'),
-    ],
-  },
+  ...(answer.length > answerLimit
+    ? [paragraph('回答较长，其余内容请在拾线桌面查看。')]
+    : []),
+]
+
+const stopButton = (runId: string, bindingId: string) => ({
+  tag: 'button',
+  type: 'danger',
+  text: text('停止任务'),
+  behaviors: [
+    { type: 'callback', value: { action: 'stop', runId, bindingId } },
+  ],
 })
 
 const requestElements = (
@@ -63,7 +102,7 @@ const requestElements = (
   if (request.status !== 'pending') return content
   if (request.payload.kind === 'operation')
     content.push(
-      paragraph('确认只针对本次操作请求，原有工具权限保持，不放行其他操作。'),
+      paragraph('批准只对本次操作有效；拒绝后会停下这项操作并汇报进展。'),
     )
   // 卡片尺寸有限，不能在截断操作范围或方案后仍提供批准按钮。
   if (summary.length > 3500)
@@ -175,6 +214,6 @@ const buttonLabel = (
 ): string => {
   const spec = request.payload.kind === 'spec'
   if (decision === 'answered') return '提交回答并继续'
-  if (decision === 'rejected') return spec ? '要求修改' : '拒绝并结束'
+  if (decision === 'rejected') return spec ? '要求修改' : '拒绝'
   return spec ? '确认方案' : '确认本次请求'
 }

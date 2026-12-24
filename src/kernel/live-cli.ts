@@ -18,6 +18,7 @@ interface Preview {
 interface LiveCli {
   drafts: Map<string, Preview>
   steps: Map<string, LiveSteps>
+  context: Map<string, number>
   claudeUsage?: { segmentId: string; usage: CliUsage }
 }
 
@@ -31,6 +32,7 @@ const liveCli = (store: WorkspaceStore): LiveCli => {
   const state = {
     drafts: new Map<string, Preview>(),
     steps: new Map<string, LiveSteps>(),
+    context: new Map<string, number>(),
   }
 
   ephemeral.set(store, state)
@@ -50,19 +52,28 @@ export const readRunPreview = (
 const livePreview = (live: LiveCli, id: string): RunPreview | null => {
   const preview = live.drafts.get(id)
   const steps = live.steps.get(id) ?? emptySteps()
+  const contextUsedTokens = live.context.get(id)
   if (!preview?.text.trim() && !steps.steps.length) return null
   return {
     text: preview?.text ?? '',
     truncated: preview?.truncated ?? false,
     steps: steps.steps,
     omittedSteps: steps.omitted,
+    ...(contextUsedTokens === undefined ? {} : { contextUsedTokens }),
   }
 }
 
 export const clearRunPreview = (store: WorkspaceStore, id: string) => {
   liveCli(store).drafts.delete(id)
   liveCli(store).steps.delete(id)
+  liveCli(store).context.delete(id)
 }
+
+/** 最近一次模型调用占用的上下文；只有 Claude 逐次回报。 */
+export const readRunContext = (
+  store: WorkspaceStore,
+  id: string,
+): number | undefined => liveCli(store).context.get(id)
 
 export const readClaudeUsage = (store: WorkspaceStore): CliUsage | null =>
   liveCli(store).claudeUsage?.usage ?? null
@@ -76,12 +87,7 @@ export const recordLiveCli = (input: {
 }): boolean => {
   const { store, runId, event } = input
   if (event.type === 'retry') clearRunPreview(store, runId)
-  // 工具步骤只补充实时展示，仍返回 false，原有的活动记录照常写入。
-  if (event.type === 'tool_start' || event.type === 'tool_end') {
-    const steps = liveCli(store).steps
-    steps.set(runId, updateSteps(steps.get(runId) ?? emptySteps(), event))
-    return false
-  }
+  recordProgress(liveCli(store), runId, event)
   if (event.type === 'assistant_preview') {
     const drafts = liveCli(store).drafts
     drafts.set(runId, updatePreview(drafts.get(runId), event))
@@ -98,6 +104,16 @@ export const recordLiveCli = (input: {
       rememberClaudeUsage(liveCli(store), input.segmentId, usage.data)
   }
   return true
+}
+
+/** 工具步骤与上下文用量只补充实时展示，原有的活动记录照常写入。 */
+const recordProgress = (live: LiveCli, runId: string, event: CliEvent) => {
+  if (event.type === 'tool_start' || event.type === 'tool_end')
+    live.steps.set(
+      runId,
+      updateSteps(live.steps.get(runId) ?? emptySteps(), event),
+    )
+  if (event.type === 'context') live.context.set(runId, event.usedTokens)
 }
 
 /** 同一进程可能分别回报 5 小时与 7 天。不同执行之间不拼接账户数据。 */

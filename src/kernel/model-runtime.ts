@@ -25,7 +25,7 @@ export const executionModel = async (
 
   const adapter =
     role.cli === 'claude'
-      ? new ClaudeAdapter(policy)
+      ? new ClaudeAdapter({ ...policy, customProvider: custom !== undefined })
       : new CodexAdapter({
           ...policy,
           ...(custom ? { providerBaseUrl: custom.baseUrl } : {}),

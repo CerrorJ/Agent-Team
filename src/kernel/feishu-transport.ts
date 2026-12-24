@@ -12,6 +12,12 @@ import {
 import { z } from 'zod'
 import type { FeishuBinding } from './feishu-contracts.js'
 
+/** 话题里的消息必须回到同一话题，普通私聊则直接引用原消息。 */
+export interface FeishuReplyTarget {
+  messageId: string
+  inThread: boolean
+}
+
 export interface FeishuTransport {
   topics?: TopicTransport
   start(): Promise<void>
@@ -22,13 +28,19 @@ export interface FeishuTransport {
     chatId: string
     content: string
     uuid: string
+    replyTo?: FeishuReplyTarget | undefined
   }): Promise<string>
+  /** 用一句话回复用户的消息，说明为什么没有开始执行。 */
+  reply?(
+    input: FeishuReplyTarget & { text: string; uuid: string },
+  ): Promise<void>
   update(input: { messageId: string; content: string }): Promise<void>
 }
 export type FeishuTransportFactory = (options: {
   binding: FeishuBinding
   secret: string
   onAction: (raw: unknown) => unknown
+  onMessage?: (raw: unknown) => void
 }) => FeishuTransport
 
 /** 独立于旧飞书入口的新渠道；使用 SDK 认证长连接，禁止接收公开的未认证回调。 */
@@ -47,6 +59,7 @@ export const createFeishuTransport: FeishuTransportFactory = (options) => {
 
   const dispatcher = new Lark.EventDispatcher({ logger }).register({
     'card.action.trigger': (raw: unknown) => options.onAction(raw),
+    'im.message.receive_v1': (raw: unknown) => options.onMessage?.(raw),
   })
 
   const ws = new Lark.WSClient({
@@ -70,22 +83,43 @@ export const createFeishuTransport: FeishuTransportFactory = (options) => {
 /** 单聊卡片的发送与更新；失败只以分类形式离开传输层。 */
 export const messageTransport = (
   client: Lark.Client,
-): Pick<FeishuTransport, 'send' | 'update'> => ({
+): Pick<FeishuTransport, 'send' | 'update' | 'reply'> => ({
   send: async (input) => {
+    const data = {
+      content: input.content,
+      msg_type: 'interactive' as const,
+      uuid: input.uuid,
+    }
+
+    const request = input.replyTo
+      ? client.im.v1.message.reply({
+          path: { message_id: input.replyTo.messageId },
+          data: { ...data, reply_in_thread: input.replyTo.inThread },
+        })
+      : client.im.v1.message.create({
+          params: { receive_id_type: 'chat_id' },
+          data: { ...data, receive_id: input.chatId },
+        })
+
+    const result = await request.catch(rethrow)
+
+    assertAccepted(result)
+    return messageId(result)
+  },
+  reply: async (input) => {
     const result = await client.im.v1.message
-      .create({
-        params: { receive_id_type: 'chat_id' },
+      .reply({
+        path: { message_id: input.messageId },
         data: {
-          receive_id: input.chatId,
-          content: input.content,
-          msg_type: 'interactive',
+          content: JSON.stringify({ text: input.text }),
+          msg_type: 'text',
           uuid: input.uuid,
+          reply_in_thread: input.inThread,
         },
       })
       .catch(rethrow)
 
     assertAccepted(result)
-    return messageId(result)
   },
   update: async (input) => {
     const result = await client.im.v1.message

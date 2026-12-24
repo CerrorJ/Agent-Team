@@ -13,6 +13,8 @@ export interface ControlledClaudePolicy {
   humanRequests?: boolean
   teamDispatch?: boolean
   requestTools?: readonly RunTool[] | undefined
+  /** 使用角色自己的模型服务和密钥，不能再读入本机配置里的端点。 */
+  customProvider?: boolean
 }
 
 const outputInstructions = (policy: ControlledClaudePolicy): string =>
@@ -23,7 +25,30 @@ const outputInstructions = (policy: ControlledClaudePolicy): string =>
     policy.requestTools?.includes(SPEC_TOOL) ? specInstructions : '',
   ].join('')
 
-/** 原生 Windows 没有 Claude shell 沙箱，因此两平台统一先开放受限文件工具，不提供无隔离命令。 */
+/**
+ * 可写角色与 Agent-Team 一致：完整工具、命令与联网，沿用本机配置、项目规则和技能。
+ * 只读角色只有读取工具，也不运行 Hook 与 MCP；仍读取本机配置，否则找不到用户的模型端点。
+ */
+const permissionArgs = (policy: ControlledClaudePolicy): string[] =>
+  policy.permission === 'workspace-write'
+    ? [
+        '--dangerously-skip-permissions',
+        // 定时任务由系统统一管理；CLI 自带的计划随本次进程结束而消失。
+        '--disallowedTools',
+        'CronCreate,CronDelete,CronList',
+      ]
+    : [
+        '--strict-mcp-config',
+        '--mcp-config',
+        '{"mcpServers":{}}',
+        '--permission-mode',
+        'dontAsk',
+        '--tools',
+        'Read,Glob,Grep',
+        '--settings',
+        '{"disableAllHooks":true}',
+      ]
+
 export const controlledClaudeArgs = (input: {
   prompt: string
   promptInput: CliPromptInput
@@ -32,25 +57,10 @@ export const controlledClaudeArgs = (input: {
   reasoningEffort?: string
   sessionId?: string
 }): string[] => {
-  const tools =
-    input.policy.permission === 'workspace-write'
-      ? 'Read,Glob,Grep,Edit,Write'
-      : 'Read,Glob,Grep'
-
   const args = [
-    '--restricted',
-    '--safe-mode',
-    '--strict-mcp-config',
-    '--mcp-config',
-    '{"mcpServers":{}}',
-    '--permission-mode',
-    'dontAsk',
-    '--tools',
-    tools,
-    '--allowedTools',
-    tools,
-    '--settings',
-    '{"disableAllHooks":true}',
+    ...permissionArgs(input.policy),
+    // 配置文件里的端点和密钥会覆盖环境变量，混用会把密钥发给另一家服务。
+    ...(input.policy.customProvider ? ['--setting-sources', ''] : []),
     '--output-format',
     'stream-json',
     '--verbose',

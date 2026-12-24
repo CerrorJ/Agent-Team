@@ -57,3 +57,39 @@ export const extractResourceKeys = (
 
   return resources
 }
+
+interface PostElement {
+  tag?: string
+  text?: string
+  user_id?: string
+}
+
+// post 富文本元素转纯文本：code_block / code / md / a 都取 text 字段
+const renderPostElement = (element: PostElement): string => {
+  if (element.tag === 'at') return element.user_id ?? ''
+  if (element.tag === 'br') return '\n'
+  if (['text', 'a', 'code', 'code_block', 'md'].includes(element.tag ?? '')) {
+    return element.text ?? ''
+  }
+  return ''
+}
+
+// 把飞书的富文本（post）或纯文本（text）消息正文剥成纯文本
+export const extractMessageText = (
+  messageType: string,
+  content: string,
+): string => {
+  const parsed = JSON.parse(content)
+  if (messageType === 'text') {
+    return parsed.text ?? ''
+  }
+  if (messageType === 'post') {
+    const paragraphs: PostElement[][] = parsed.content ?? []
+    return paragraphs
+      .map((paragraph) => paragraph.map(renderPostElement).join(''))
+      .filter(Boolean)
+      .join('\n')
+      .trim()
+  }
+  return ''
+}
