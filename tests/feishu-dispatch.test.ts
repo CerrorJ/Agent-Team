@@ -27,7 +27,7 @@ interface Sent {
 
 /** 合成飞书渠道和 CLI 执行端口，只验证派活规则，不冒充真实租户联调。 */
 const setup = async (t: TestContext, answer?: Reply) => {
-  const directory = realpathSync(
+  const directory = realpathSync.native(
     mkdtempSync(join(tmpdir(), 'feishu-dispatch-')),
   )
 

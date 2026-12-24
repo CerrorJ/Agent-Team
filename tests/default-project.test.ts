@@ -26,7 +26,10 @@ import { runGitCommand } from '../src/kernel/git-command.js'
 import { workspaceFixture } from './helpers/run-fixture.js'
 
 test('默认工作目录按需建立且只有一个；目录移位或被清理后重新指向，始终共用目录执行', async (t) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'default-project-')))
+  const root = realpathSync.native(
+    mkdtempSync(join(tmpdir(), 'default-project-')),
+  )
+
   const store = new WorkspaceStore(new DatabaseSync(':memory:'))
   const service = new WorkspaceService({ store, dataDirectory: root })
   t.after(async () => {
@@ -62,7 +65,9 @@ test('默认工作目录按需建立且只有一个；目录移位或被清理�
 })
 
 test('项目或角色数据损坏时内核仍能启动并给出诊断，不改写损坏的内容', async (t) => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'damaged-kernel-')))
+  const root = realpathSync.native(
+    mkdtempSync(join(tmpdir(), 'damaged-kernel-')),
+  )
 
   const options = {
     dataDirectory: root,
