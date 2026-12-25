@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { stableUuid } from './stable-uuid.js'
 import { z } from 'zod'
 import {
   businessCommandSchema,
@@ -22,7 +22,7 @@ const actionSchema = z
   .strict()
 
 // SDK 长连接经过认证后将 header 与 event 展平；仍逐项校验应用、租户、所有者和会话。
-const callbackSchema = z.object({
+export const callbackIdentitySchema = z.object({
   event_id: z.string().min(1).max(200),
   app_id: z.string(),
   tenant_key: z.string(),
@@ -31,11 +31,29 @@ const callbackSchema = z.object({
     open_chat_id: z.string(),
     open_message_id: z.string().max(200).optional(),
   }),
+})
+
+const callbackSchema = callbackIdentitySchema.extend({
   action: z.object({
     value: actionSchema,
     form_value: z.record(z.string(), z.unknown()).default({}),
   }),
 })
+
+export const assertCallbackIdentity = (
+  binding: FeishuBinding,
+  event: z.infer<typeof callbackIdentitySchema>,
+): void => {
+  if (
+    !binding.enabled ||
+    event.app_id !== binding.appId ||
+    event.tenant_key !== binding.tenantKey ||
+    event.operator.tenant_key !== binding.tenantKey ||
+    event.operator.open_id !== binding.ownerOpenId ||
+    event.context.open_chat_id !== binding.chatId
+  )
+    throw new Error('FEISHU_IDENTITY_MISMATCH')
+}
 
 export const applyFeishuAction = (options: {
   binding: FeishuBinding
@@ -45,15 +63,8 @@ export const applyFeishuAction = (options: {
 }): void => {
   const event = callbackSchema.parse(options.raw)
   const { binding } = options
-  if (
-    !binding.enabled ||
-    event.app_id !== binding.appId ||
-    event.tenant_key !== binding.tenantKey ||
-    event.operator.tenant_key !== binding.tenantKey ||
-    event.operator.open_id !== binding.ownerOpenId ||
-    event.context.open_chat_id !== binding.chatId ||
-    event.action.value.bindingVersion !== binding.version
-  )
+  assertCallbackIdentity(binding, event)
+  if (event.action.value.bindingVersion !== binding.version)
     throw new Error('FEISHU_IDENTITY_MISMATCH')
   assertFeishuActionRoute({
     store: options.store,
@@ -125,16 +136,11 @@ const decisionCommand = (
   })
 }
 
-const callbackKey = (
+export const callbackKey = (
   binding: FeishuBinding,
   eventId: string,
   bindingId?: string,
-): string => {
-  const hex = createHash('sha256')
-    .update(
-      `${binding.appId}:${binding.version}:${bindingId ? `${bindingId}:` : ''}${eventId}`,
-    )
-    .digest('hex')
-
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
+): string =>
+  stableUuid(
+    `${binding.appId}:${binding.version}:${bindingId ? `${bindingId}:` : ''}${eventId}`,
+  )

@@ -27,6 +27,10 @@ const messages: Record<string, string> = {
   SKILL_DOWNLOAD_NOT_FOUND: '未找到技能源文件或固定提交，请核对公开仓库与路径',
   SKILL_DOWNLOAD_SERVER_UNAVAILABLE: '技能源服务暂时不可用，请稍后手动重新导入',
   SKILL_DOWNLOAD_HTTP_FAILED: '技能源HTTP请求未成功，请核对来源后手动重新导入',
+  SKILL_SEARCH_FAILED: '公开技能目录返回的内容无法识别，请稍后重试',
+  SKILL_NOT_LOCATED:
+    '仓库中没有与该技能同名的目录，不能直接安装，可到仓库核对后手动添加',
+  SKILL_LICENSE_MISSING: '仓库中没有找到许可证文件，不能确认使用条件，未下载',
   SKILL_PREVIEW_REQUIRED: '请先查看本版本技能及许可证，再确认安装',
   SKILL_NOT_AVAILABLE: '角色引用的技能版本已卸载或不可用，请创建新角色版本',
   SKILL_REFERENCE_INVALID: '技能引用重复或格式不正确',

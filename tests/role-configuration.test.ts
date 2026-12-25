@@ -32,7 +32,7 @@ const fixture = () => {
   const save = (command: RoleSave) =>
     ledger.execute(
       { key: randomUUID(), command },
-      prepareCatalogCommand({ store, command }),
+      prepareCatalogCommand({ dataDirectory: 'unused', store, command }),
     ).id
 
   return {

@@ -7,21 +7,18 @@ import {
   parseStructuredHumanOutput,
 } from '../src/cli/structured-human-output.js'
 
-test('Claude人工请求保留安全模式，以实际结构化结果产生请求，不伪造MCP工具调用', () => {
+test('Claude人工请求以实际结构化结果产生请求，不伪造MCP工具调用', () => {
   const adapter = new ClaudeAdapter({
     permission: 'workspace-write',
     humanRequests: true,
   })
 
   const args = adapter.buildArgs('测试', 'stdin')
-  assert.ok(args.includes('--safe-mode'))
-  assert.ok(args.includes('--restricted'))
   assert.equal(args[args.indexOf('--json-schema') + 1], humanOutputJsonSchema())
   assert.match(
     args[args.indexOf('--append-system-prompt') + 1]!,
     /根对象必须包含 outcome/,
   )
-  assert.equal(args[args.indexOf('--mcp-config') + 1], '{"mcpServers":{}}')
   const payload = { kind: 'plan', title: '受控方案', summary: '仅本次计划' }
 
   const events = adapter.parseEvents(

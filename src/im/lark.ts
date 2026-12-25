@@ -2,7 +2,11 @@
 import * as Lark from '@larksuiteoapi/node-sdk'
 import { mkdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { parseMentions, type Mention } from './message-parser.js'
+import {
+  parseMentions,
+  type Mention,
+  extractMessageText,
+} from './message-parser.js'
 import type { CardJson } from './card.js'
 
 export interface IncomingMessage {
@@ -208,41 +212,7 @@ const resourceExtension = (
   return CONTENT_TYPE_EXTENSIONS[mime] ?? (type === 'image' ? 'img' : 'bin')
 }
 
-interface PostElement {
-  tag?: string
-  text?: string
-  user_id?: string
-}
-
-// post 富文本元素转纯文本：code_block / code / md / a 都取 text 字段
-const renderPostElement = (element: PostElement): string => {
-  if (element.tag === 'at') return element.user_id ?? ''
-  if (element.tag === 'br') return '\n'
-  if (['text', 'a', 'code', 'code_block', 'md'].includes(element.tag ?? '')) {
-    return element.text ?? ''
-  }
-  return ''
-}
-
-// 把飞书的富文本（post）或纯文本（text）消息正文剥成纯文本
-export const extractMessageText = (
-  messageType: string,
-  content: string,
-): string => {
-  const parsed = JSON.parse(content)
-  if (messageType === 'text') {
-    return parsed.text ?? ''
-  }
-  if (messageType === 'post') {
-    const paragraphs: PostElement[][] = parsed.content ?? []
-    return paragraphs
-      .map((paragraph) => paragraph.map(renderPostElement).join(''))
-      .filter(Boolean)
-      .join('\n')
-      .trim()
-  }
-  return ''
-}
+export { extractMessageText }
 
 // Lark.Client 管出。所有主动调 API 的动作——发消息、回消息、传图片、改卡片都走它。
 export const startBot = (opts: BotOptions): Bot => {

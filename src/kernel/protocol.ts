@@ -5,6 +5,7 @@ import { businessCommandSchema } from './business-contracts.js'
 import { preflightInputSchema } from './preflight-contracts.js'
 import { cliCheckInputSchema } from './cli-check-contracts.js'
 import { cliSessionsInputSchema } from './conversation-session-contracts.js'
+import { skillRequestSchemas } from './skill-requests.js'
 import { projectInspectionInputSchema } from './project-inspection-contracts.js'
 import { taskTimelineInputSchema } from './task-timeline-contracts.js'
 import { PROTOCOL_VERSION, requestBase } from './request-base.js'
@@ -23,6 +24,7 @@ export * from './credential-contracts.js'
 export * from './human-contracts.js'
 export * from './feishu-contracts.js'
 export * from './skill-contracts.js'
+export * from './skill-discovery-contracts.js'
 export * from './backup-contracts.js'
 export * from './restore-contracts.js'
 export * from './feishu-restore-contracts.js'
@@ -32,12 +34,13 @@ export * from './schedule-contracts.js'
 export type { ScheduleRule } from '../domain/schedule-rule.js'
 export * from './task-timeline-contracts.js'
 export * from './live-cli-contracts.js'
+export * from './run-usage-contracts.js'
 export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.25.0'
-export const DATA_SCHEMA_VERSION = 17
+export const KERNEL_VERSION = '0.27.0'
+export const DATA_SCHEMA_VERSION = 19
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -131,9 +134,7 @@ export const requestSchema = z.discriminatedUnion('method', [
   z
     .object({ ...requestBase, method: z.literal('workspace.snapshot') })
     .strict(),
-  z
-    .object({ ...requestBase, method: z.literal('workspace.localSkills') })
-    .strict(),
+  ...skillRequestSchemas,
   z
     .object({
       ...requestBase,
@@ -252,6 +253,8 @@ export const handshakeSchema = z
         'role-feishu-routing',
         'project-feishu-topics',
         'skills',
+        'skill-discovery',
+        'model-efforts',
         'workspace-backup',
         'environment-diagnostics',
         'cli-checks',
@@ -261,6 +264,9 @@ export const handshakeSchema = z
         'feishu-restore-confirmation',
         'run-reconcile',
         'directory-confirmation',
+        'default-workspace',
+        'run-usage',
+        'feishu-dispatch',
       ]),
     ),
     /** silent 仅用于候选内核核验；此时 health 的 running 不代表可受理执行。 */

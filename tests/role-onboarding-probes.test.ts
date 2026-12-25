@@ -47,6 +47,64 @@ test('CLI 目录只投影选择项，过滤隐藏项、默认别名、非法参�
   )
 })
 
+test('强度档位取自 CLI 对每个模型的说明，未说明与不支持分开表示', () => {
+  const codex = (data: unknown) =>
+    readCliModels('codex', JSON.stringify({ id: 2, result: { data } }))
+
+  assert.deepEqual(
+    codex([
+      {
+        model: 'gpt-a',
+        isDefault: true,
+        supportedReasoningEfforts: [
+          { reasoningEffort: 'low' },
+          { reasoningEffort: 'ultra' },
+          { reasoningEffort: '--unsafe' },
+        ],
+      },
+      { model: 'gpt-b' },
+    ]),
+    [
+      {
+        id: 'gpt-a',
+        name: 'gpt-a',
+        efforts: ['low', 'ultra'],
+        isDefault: true,
+      },
+      { id: 'gpt-b', name: 'gpt-b' },
+    ],
+  )
+
+  const models = [
+    { value: 'default', resolvedModel: 'claude-x' },
+    {
+      value: 'opus',
+      resolvedModel: 'claude-x',
+      supportsEffort: true,
+      supportedEffortLevels: ['low', 'max'],
+    },
+    { value: 'small', resolvedModel: 'claude-y', supportsEffort: false },
+  ]
+
+  assert.deepEqual(
+    readCliModels(
+      'claude',
+      JSON.stringify({
+        type: 'control_response',
+        response: {
+          request_id: 'linepin-model-catalog',
+          subtype: 'success',
+          response: { models },
+        },
+      }),
+    ),
+    [
+      { id: 'opus', name: 'opus', efforts: ['low', 'max'], isDefault: true },
+      { id: 'small', name: 'small', efforts: [] },
+    ],
+  )
+})
+
 test('关闭内核时先等模型握手进程自行退出，避免与强制终止竞争', async () => {
   let exited = false
 

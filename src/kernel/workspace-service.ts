@@ -28,7 +28,9 @@ import { expireHumanRequests } from './human-expiration.js'
 import { FeishuStore } from './feishu-store.js'
 import { SkillStore, type SkillCommand } from './skill-store.js'
 import { SkillRuntime } from './skill-runtime.js'
+import type { SkillDiscovery } from './skill-discovery.js'
 import type { SkillFetch } from './skill-download.js'
+import { reconcileDefaultProject } from './default-project.js'
 import { updateTaskRunInput } from './task-run-input.js'
 import { archiveTask } from './task-archive.js'
 import { requestCompaction } from './context-compaction.js'
@@ -79,6 +81,7 @@ export class WorkspaceService {
   activate(): void {
     if (this.active) return
     const { options } = this
+    reconcileDefaultProject(options.store, options.dataDirectory)
     this.scheduler ??= new LocalScheduler({
       ...options,
       schedulesHeld: () => this.restorePrepared,
@@ -148,6 +151,36 @@ export class WorkspaceService {
     return listHistorySessions({ store, sessions, query })
   }
 
+  /** 查询公开技能目录会访问外网，静默或退出期间不受理；结果不写入工作台。 */
+  skillDiscovery(): SkillDiscovery {
+    this.assertWritable()
+    if (!this.skills) throw new Error('KERNEL_SILENT')
+    return this.skills.discovery
+  }
+
+  /**
+   * 渠道消息一次完成“建立或续接对话并开始执行”，与命令共用幂等回执、可写检查和调度唤醒。
+   * 同一条消息重投时直接返回首次结果。
+   */
+  receive<T>(
+    input: { key: string; command: Record<string, unknown> },
+    prepare: (dataDirectory: string) => () => T,
+  ): T {
+    this.assertWritable()
+    const previous = this.ledger.find<T>(input)
+    if (previous) return previous
+    this.scheduler?.assertAccepting()
+    expireHumanRequests(this.options.store)
+
+    const result = this.ledger.execute(
+      input,
+      prepare(this.options.dataDirectory),
+    )
+
+    this.scheduler?.kick()
+    return result
+  }
+
   health(): KernelHealth {
     return this.scheduler?.health() ?? { state: 'running' }
   }
@@ -200,22 +233,18 @@ export class WorkspaceService {
       | Extract<BusinessCommand, { type: 'delivery.accept' }>,
   ): () => { id: string } {
     const { store, dataDirectory } = this.options
-    switch (command.type) {
-      case 'project.create':
-      case 'project.configure':
-      case 'role.save':
-      case 'role.copy':
-      case 'task.create':
-        return prepareCatalogCommand({ store, command })
-      case 'run.start':
-      case 'run.retry':
-      case 'run.stop':
-        return prepareRunCommand({ store, command, dataDirectory })
-      case 'delivery.accept':
-        return () => acceptDelivery({ store, command })
-    }
+    if (command.type === 'delivery.accept')
+      return () => acceptDelivery({ store, command })
+    return isRunCommand(command)
+      ? prepareRunCommand({ store, command, dataDirectory })
+      : prepareCatalogCommand({ store, command, dataDirectory })
   }
 }
+
+const isRunCommand = (
+  command: CatalogCommand | RunCommand,
+): command is RunCommand =>
+  ['run.start', 'run.retry', 'run.stop'].includes(command.type)
 
 /** 只有这些命令会产生新的执行；停止与对账在调度降级时仍须可用。 */
 const startsExecution = (command: BusinessCommand): boolean =>

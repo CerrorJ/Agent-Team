@@ -213,7 +213,7 @@ test('卡片仅展示共享状态，未提供自动答案或任意命令入口',
     const task = fixture.store.get('tasks', fixture.run.taskId, taskSchema)
     const card = taskStatusCard({ task, run: fixture.run, bindingVersion: 1 })
     assert.equal(card.schema, '2.0')
-    assert.match(JSON.stringify(card), /执行成功与验收分开/)
+    assert.match(JSON.stringify(card), /请在拾线桌面查看/)
     assert.equal(JSON.stringify(card).includes('shell'), false)
 
     const request = humanRequestSchema.parse({

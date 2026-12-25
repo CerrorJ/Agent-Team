@@ -7,6 +7,7 @@ import {
   type RoleVersion,
   type Task,
 } from './business-contracts.js'
+import { prepareDefaultProject } from './default-project.js'
 import { inspectProjectRegistration } from './git-workspace.js'
 import { assertHistorySession } from './history-sessions.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -29,6 +30,7 @@ export type CatalogCommand = Extract<
   {
     type:
       | 'project.create'
+      | 'project.ensureDefault'
       | 'project.configure'
       | 'role.save'
       | 'role.copy'
@@ -40,9 +42,12 @@ export type CatalogCommand = Extract<
 export const prepareCatalogCommand = (input: {
   store: WorkspaceStore
   command: CatalogCommand
+  dataDirectory: string
 }): (() => { id: string }) => {
   const { command, store } = input
   switch (command.type) {
+    case 'project.ensureDefault':
+      return prepareDefaultProject(store, input.dataDirectory)
     case 'project.create': {
       const inspected = inspectProjectRegistration(command)
       return () => registerProject({ store, command, inspected })

@@ -6,14 +6,8 @@ import {
   type ProjectRoute,
 } from './project-feishu-store.js'
 import type { FeishuTransport } from './feishu-transport.js'
-import { taskStatusCard } from './feishu-card.js'
-import {
-  projectSchema,
-  runSchema,
-  taskSchema,
-  deliverySchema,
-} from './business-contracts.js'
-import { HumanStore } from './human-store.js'
+import { conversationCard } from './feishu-projection.js'
+import { FeishuTopicStore } from './feishu-topic-store.js'
 import { FeishuRestoreStore } from './feishu-restore-store.js'
 
 const notification = z.object({
@@ -61,52 +55,34 @@ const nextCard = (store: WorkspaceStore, route: ProjectRoute) => {
 }
 
 const projection = ({ store, route }: Context, taskId: string) => {
-  const task = store.get('tasks', taskId, taskSchema)
-  const project = store.get('projects', route.projectId, projectSchema)
-
   const row = store.database
     .prepare(
       'SELECT id FROM runs WHERE task_id=? ORDER BY attempt DESC LIMIT 1',
     )
-    .get(task.id)
+    .get(taskId)
 
-  const run = row ? store.get('runs', String(row.id), runSchema) : undefined
+  const runId = row ? String(row.id) : undefined
 
-  const request = run
-    ? new HumanStore(store)
-        .list()
-        .filter((item) => item.runId === run.id)
-        .at(-1)
-    : undefined
-
-  const result =
-    run &&
-    store.database
-      .prepare('SELECT id FROM deliveries WHERE run_id=?')
-      .get(run.id)
-
-  const delivery = result
-    ? store.get('deliveries', String(result.id), deliverySchema).answer
-    : undefined
-
-  const card = taskStatusCard({
-    task,
-    projectName: project.name,
-    ...(run ? { run } : {}),
-    ...(request ? { request } : {}),
-    ...(delivery ? { delivery } : {}),
-    bindingId: route.scope,
-    bindingVersion: route.version,
+  const content = conversationCard({
+    store,
+    taskId,
+    runId,
+    binding: { id: route.scope, version: route.version },
   })
 
-  return { content: JSON.stringify(card), runId: run?.id ?? null }
+  return { content, runId: runId ?? null }
 }
 
-const publish = async (
-  { store, route, transport }: Context,
-  item: Pending,
-  content: string,
-) => {
+/** 从飞书发起的对话回复到用户的话题里，成员的卡片跟随主卡片；其余另开话题。 */
+const replyRoot = ({ store, route }: Context, item: Pending) =>
+  item.taskId === item.rootId
+    ? new FeishuTopicStore(store).replyTarget(route.chatId, item.taskId)
+        ?.messageId
+    : item.rootMessage
+
+const publish = async (context: Context, item: Pending, content: string) => {
+  const { store, route, transport } = context
+  const root = replyRoot(context, item)
   if (!transport.topics) throw new Error('FEISHU_NOT_CONFIGURED')
   if (item.started && Date.now() - item.started > 55 * 60 * 1000)
     throw new Error('FEISHU_DELIVERY_UNCERTAIN')
@@ -123,9 +99,7 @@ const publish = async (
     uuid,
     chatId: route.chatId,
     content: item.content ?? content,
-    ...(item.taskId !== item.rootId && item.rootMessage
-      ? { root: item.rootMessage }
-      : {}),
+    ...(root ? { root } : {}),
   })
 
   store.database

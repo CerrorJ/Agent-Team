@@ -2,17 +2,16 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { SkillSource } from './skill-contracts.js'
 import { validateSkillFileSet, validateSkillPath } from './skill-paths.js'
-import {
-  SkillDownloadFailure,
-  skillHttpFailure,
-  skillTransportFailure,
-} from './skill-download-errors.js'
+import { downloadBytes, type SkillFetch } from './skill-http.js'
 
-export type SkillFetch = typeof fetch
+export type { SkillFetch } from './skill-http.js'
+export type SkillOrigin = Pick<SkillSource, 'repository' | 'commit'>
 export interface SkillBlob {
   path: string
   sha: string
   size: number
+  /** 符号链接或子模块：仓库里可以有，但不能属于要安装的技能。 */
+  irregular?: true
 }
 
 const treeSchema = z.object({
@@ -28,7 +27,9 @@ const treeSchema = z.object({
   ),
 })
 
-const repositoryParts = (source: SkillSource): string => {
+export const repositoryParts = (
+  source: Pick<SkillSource, 'repository'>,
+): string => {
   const parts = source.repository.slice('https://github.com/'.length).split('/')
   if (
     parts.length !== 2 ||
@@ -40,7 +41,7 @@ const repositoryParts = (source: SkillSource): string => {
 
 /** 固定Git提交；只允许公共GitHub HTTPS，无凭据、重定向或用户提供的任意端点。 */
 export const downloadSkillTree = async (input: {
-  source: SkillSource
+  source: SkillOrigin
   signal: AbortSignal
   fetcher: SkillFetch
 }): Promise<SkillBlob[]> => {
@@ -52,13 +53,17 @@ export const downloadSkillTree = async (input: {
   return tree.data.tree
     .filter((entry) => entry.type !== 'tree')
     .map((entry) => {
-      if (
-        entry.type !== 'blob' ||
-        !['100644', '100755'].includes(entry.mode) ||
-        entry.size === undefined
-      )
-        throw new Error('SKILL_SOURCE_INVALID')
-      return { path: entry.path, sha: entry.sha, size: entry.size }
+      const regular =
+        entry.type === 'blob' &&
+        ['100644', '100755'].includes(entry.mode) &&
+        entry.size !== undefined
+
+      return {
+        path: entry.path,
+        sha: entry.sha,
+        size: entry.size ?? 0,
+        ...(regular ? {} : { irregular: true as const }),
+      }
     })
 }
 
@@ -81,6 +86,8 @@ export const selectSkillFiles = (input: {
   )
     throw new Error('SKILL_SOURCE_INVALID')
   if (!files.some((file) => file.path === license.path)) files.push(license)
+  if (files.some((file) => file.irregular))
+    throw new Error('SKILL_SOURCE_INVALID')
   if (
     files.length > 201 ||
     files.some((file) => file.size > 2_000_000) ||
@@ -118,48 +125,4 @@ export const downloadSkillBlob = async (input: {
   if (bytes.length !== input.blob.size || digest !== input.blob.sha)
     throw new Error('SKILL_DIGEST_MISMATCH')
   return bytes
-}
-
-const downloadBytes = async (input: {
-  url: string
-  limit: number
-  signal: AbortSignal
-  fetcher: SkillFetch
-}): Promise<Buffer> => {
-  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(15_000)])
-
-  try {
-    const response = await input.fetcher(input.url, {
-      redirect: 'error',
-      signal,
-      credentials: 'omit',
-      headers: {
-        accept: 'application/vnd.github+json',
-        'user-agent': 'WeftPilot-Skill-Importer',
-      },
-    })
-
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      throw skillHttpFailure(response)
-    }
-    if (!response.body) throw new SkillDownloadFailure('SKILL_DOWNLOAD_FAILED')
-    return await readLimitedBody(response.body, input.limit)
-  } catch (error) {
-    throw skillTransportFailure(error)
-  }
-}
-
-const readLimitedBody = async (
-  body: ReadableStream<Uint8Array>,
-  limit: number,
-): Promise<Buffer> => {
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for await (const chunk of body) {
-    size += chunk.length
-    if (size > limit) throw new SkillDownloadFailure('SKILL_SIZE_LIMIT')
-    chunks.push(chunk)
-  }
-  return Buffer.concat(chunks)
 }

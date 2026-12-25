@@ -2,11 +2,11 @@ import type { CliId } from '../cli/types.js'
 
 export type SlashCommand =
   | { name: 'close' | 'status' | 'help' | 'new' | 'newall' | 'resume' | 'team' }
-  | { name: 'compact'; instructions?: string }
-  | { name: 'cd'; path?: string }
+  | { name: 'compact'; instructions?: string | undefined }
+  | { name: 'cd'; path?: string | undefined }
   | { name: 'schedules' }
-  | { name: 'schedule'; request?: string }
-  | { name: 'model'; botId?: string }
+  | { name: 'schedule'; request?: string | undefined }
+  | { name: 'model'; botId?: string | undefined }
 
 // 匹配 at 机器人+指令 的情况，如 “@AT-Test /close”，也支持没有 @ 的纯指令
 const COMMAND_RE =

@@ -5,14 +5,10 @@ const name = z.string().trim().min(1).max(200)
 const text = z.string().trim().min(1).max(20_000)
 const version = z.number().int().positive()
 export const cliIdSchema = z.enum(['codex', 'claude'])
-export const reasoningEffortSchema = z.enum([
-  '',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-])
+/** 档位由各 CLI 随模型公布，内核不维护固定清单；空字符串表示由 CLI 决定。 */
+export const reasoningEffortSchema = z
+  .string()
+  .regex(/^(?:[a-z][a-z0-9-]{0,31})?$/)
 export const requirementPrioritySchema = z.enum(['low', 'medium', 'high'])
 export const requirementStageSchema = z.enum([
   'needs_clarification',

@@ -34,6 +34,8 @@ const capabilities = [
   'role-feishu-routing',
   'project-feishu-topics',
   'skills',
+  'skill-discovery',
+  'model-efforts',
   'workspace-backup',
   'environment-diagnostics',
   'cli-checks',
@@ -43,6 +45,9 @@ const capabilities = [
   'feishu-restore-confirmation',
   'run-reconcile',
   'directory-confirmation',
+  'default-workspace',
+  'run-usage',
+  'feishu-dispatch',
 ] as const
 
 export const createHandshake = (sourceCommit: string): KernelHandshake => {

@@ -6,6 +6,7 @@ import { initializeSkillSchema } from './skill-schema.js'
 import { initializeProjectFeishuSchema } from './project-feishu-schema.js'
 import { initializeTeamSchema } from './team-schema.js'
 import { initializeRoleFeishuSchema } from './role-feishu-schema.js'
+import { initializeFeishuTopicSchema } from './feishu-topic-schema.js'
 import { initializeScheduleSchema } from './schedule-schema.js'
 
 /** M1 新增表与旧生命周期事件分离，迁移只新增，不改写 M0 历史。 */
@@ -103,6 +104,9 @@ const migrations: readonly SchemaMigration[] = [
   { version: 16, apply: initializeScheduleSchema },
   // v17 扩展 Run、任务、人工请求与定时任务 JSON（应用工具、上下文整理、历史会话、产品方案）。
   contractGate(17),
+  // v18 推理强度不再限于固定清单；旧内核会拒绝 CLI 新公布的档位。
+  contractGate(18),
+  { version: 19, apply: initializeFeishuTopicSchema },
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

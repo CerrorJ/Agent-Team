@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { stableUuid } from './stable-uuid.js'
 import { z } from 'zod'
 import type { WorkspaceStore } from './workspace-store.js'
 import {
@@ -28,10 +28,7 @@ const routeQuery = `SELECT project_id AS projectId,role_id AS roleId,binding_id 
     version,scope,chat_id AS chatId,name FROM project_feishu WHERE chat_id IS NOT NULL`
 
 // 重新授权同一个应用时仍能找到原群的根消息，不根据同名项目或对话猜测。
-const scopeId = (parts: string[]) => {
-  const hex = createHash('sha256').update(JSON.stringify(parts)).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
+const scopeId = (parts: string[]) => stableUuid(JSON.stringify(parts))
 
 export class ProjectFeishuStore {
   constructor(readonly store: WorkspaceStore) {}
@@ -136,6 +133,13 @@ export class ProjectFeishuStore {
     if (!isConversation(task)) return
     const route = this.route(task.projectId)
     if (route) this.select(route, task.id)
+  }
+  /** 话题里收到新消息后另发一张卡片回复它；原卡片停在上一轮的状态，按钮随之失效。 */
+  startRound(route: ProjectRoute, taskId: string) {
+    this.store.database
+      .prepare('DELETE FROM project_cards WHERE scope=? AND task_id=?')
+      .run(route.scope, taskId)
+    this.select(route, taskId)
   }
   private select(route: ProjectRoute, id: string) {
     this.store.database

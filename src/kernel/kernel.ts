@@ -25,7 +25,7 @@ import { FeishuRestoreStore } from './feishu-restore-store.js'
 import type { FeishuRestoreInput } from './feishu-restore-contracts.js'
 import { allowedWhileSilent } from './silent-mode.js'
 import { createHandshake } from './kernel-handshake.js'
-import { scanLocalSkills } from './local-skills.js'
+import { isSkillRequest, querySkills } from './skill-queries.js'
 import {
   WorkspaceMaintenance,
   isMaintenanceRequest,
@@ -119,7 +119,7 @@ export class EmbeddedKernel {
         sourceCommit: options.sourceCommit,
       })
       this.emit('kernel.started')
-      if (!this.service.silent) this.roleFeishu.projects.restore()
+      if (!this.service.silent) this.roleFeishu.restore()
     } catch (error) {
       this.journal.close()
       throw error
@@ -172,7 +172,7 @@ export class EmbeddedKernel {
       return readRunPreview(this.store, request.id)
     if (request.method === 'workspace.taskTimeline')
       return taskTimelinePage(this.store, request.input)
-    if (request.method === 'workspace.localSkills') return scanLocalSkills()
+    if (isSkillRequest(request)) return querySkills(this.service, request)
     if (request.method === 'workspace.project.inspect')
       return inspectProject(this.store, request.input.projectId)
     if (request.method === 'kernel.cliCheck')
@@ -236,7 +236,7 @@ export class EmbeddedKernel {
   private activate(): { activation: 'active' } {
     if (this.service.silent) {
       this.service.activate()
-      this.roleFeishu.projects.restore()
+      this.roleFeishu.restore()
     }
     return { activation: 'active' }
   }
@@ -245,8 +245,8 @@ export class EmbeddedKernel {
     if (input.action === 'confirm') {
       this.service.assertWritable()
       this.restored.confirm(input)
-      // 私聊渠道沿用显式连接；项目话题群在确认后按正常启动方式恢复。
-      this.roleFeishu.projects.restore()
+      // 确认后按正常启动方式恢复私聊与项目话题群。
+      this.roleFeishu.restore()
     }
     return this.restored.status()
   }

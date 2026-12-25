@@ -26,7 +26,8 @@ export const skillHttpFailure = (response: Response): SkillDownloadFailure => {
       response.headers.get('x-ratelimit-remaining') === '0')
   )
     return new SkillDownloadFailure('SKILL_DOWNLOAD_RATE_LIMITED')
-  if (response.status === 403)
+  // Git 端点以 401 表示仓库不存在或不公开。
+  if (response.status === 401 || response.status === 403)
     return new SkillDownloadFailure('SKILL_DOWNLOAD_FORBIDDEN')
   if (response.status === 404)
     return new SkillDownloadFailure('SKILL_DOWNLOAD_NOT_FOUND')

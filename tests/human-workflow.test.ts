@@ -210,8 +210,8 @@ const pausedStore = (kind: 'operation' | 'clarification' = 'operation') => {
   return { ...fixture, request: new HumanStore(store).list()[0]! }
 }
 
-test('过期作为独立持久决定，旧请求不能影响重试或新执行，拒绝保留原因且不续接', () => {
-  const fixture = pausedStore()
+test('过期作为独立持久决定，旧请求不能影响重试或新执行', () => {
+  const fixture = pausedStore('clarification')
   const { store, request, run, database } = fixture
   try {
     expireHumanRequests(store, Date.parse(request.expiresAt) + 1)
@@ -242,6 +242,22 @@ test('过期作为独立持久决定，旧请求不能影响重试或新执行�
   } finally {
     database.close()
   }
+})
+
+test('审批超时与拒绝都不放行，带着原因回到同一会话，由 CLI 收尾汇报', () => {
+  const timedOut = pausedStore()
+  try {
+    const { store, request, run } = timedOut
+    expireHumanRequests(store, Date.parse(request.expiresAt) + 1)
+    assert.equal(new HumanStore(store).get(request.id).status, 'expired')
+    const resumed = store.get('runs', run.id, runSchema)
+    assert.equal(resumed.status, 'queued')
+    assert.equal(resumed.failureCode, null)
+    assert.match(resumed.continuation!.prompt, /没有批准.*\n原因：审批超时/)
+    assert.match(resumed.continuation!.prompt, /不要执行该操作/)
+  } finally {
+    timedOut.database.close()
+  }
   const second = pausedStore()
   try {
     second.store.transaction(() =>
@@ -261,10 +277,10 @@ test('过期作为独立持久决定，旧请求不能影响重试或新执行�
       new HumanStore(second.store).get(second.request.id).decision?.decision,
       'rejected',
     )
-    assert.equal(
-      second.store.get('runs', second.run.id, runSchema).continuation,
-      null,
-    )
+    const resumed = second.store.get('runs', second.run.id, runSchema)
+    assert.equal(resumed.status, 'queued')
+    assert.match(resumed.continuation!.prompt, /风险不可接受/)
+    assert.doesNotMatch(resumed.continuation!.prompt, /已确认/)
   } finally {
     second.database.close()
   }

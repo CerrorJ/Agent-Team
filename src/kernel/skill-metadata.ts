@@ -11,10 +11,20 @@ const metadataSchema = z
     description: z.string().trim().min(1).max(1024),
     license: z.string().max(2000).optional(),
     compatibility: z.string().max(500).optional(),
-    metadata: z.record(z.string(), z.string()).optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
     'allowed-tools': z.string().max(2000).optional(),
     // 只影响 CLI 自动触发；本次执行的技能由固定清单明确给出，不依赖自动触发。
     'disable-model-invocation': z.boolean().optional(),
+    // 社区技能常见的说明字段，只为能够读取；内容不采用，hooks 等会执行的字段仍然拒绝。
+    'user-invocable': z.unknown().optional(),
+    'argument-hint': z.unknown().optional(),
+    version: z.unknown().optional(),
+    author: z.unknown().optional(),
+    category: z.unknown().optional(),
+    tags: z.unknown().optional(),
+    keywords: z.unknown().optional(),
+    homepage: z.unknown().optional(),
+    repository: z.unknown().optional(),
   })
   .strict()
 

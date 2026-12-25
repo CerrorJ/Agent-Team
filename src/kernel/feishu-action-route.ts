@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { FeishuBinding } from './feishu-contracts.js'
 import { HumanStore } from './human-store.js'
-import { runSchema } from './business-contracts.js'
+import { runSchema, type Run } from './business-contracts.js'
 
 /** 请求先找到所属Run，再取不可变路由；回调自报应用身份不能决定业务归属。 */
 export const roleActionBinding = (input: {
@@ -57,11 +57,19 @@ export const assertFeishuActionRoute = (input: {
 
 const requestBinding = (store: WorkspaceStore, requestId: string) => {
   const request = new HumanStore(store).get(requestId)
+  return runBinding(store, store.get('runs', request.runId, runSchema))
+}
+
+/** 关联过话题群的项目只认该群，其余执行按角色当时的私聊绑定。 */
+export const runBinding = (
+  store: WorkspaceStore,
+  run: Run,
+): FeishuBinding | null | undefined => {
   const channel = new ProjectFeishuStore(store)
-  if (channel.version(request.projectId) > 0) {
-    const route = channel.route(request.projectId)
+  if (channel.version(run.projectId) > 0) {
+    const route = channel.route(run.projectId)
     if (!route) throw new Error('FEISHU_IDENTITY_MISMATCH')
     return channel.binding(route)
   }
-  return store.get('runs', request.runId, runSchema).roleSnapshot.feishuBinding
+  return run.roleSnapshot.feishuBinding
 }

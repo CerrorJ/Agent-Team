@@ -2,11 +2,11 @@ import { createHash } from 'node:crypto'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { FeishuBinding } from './feishu-contracts.js'
 import type { FeishuTransport } from './feishu-transport.js'
-import { taskStatusCard } from './feishu-card.js'
+import { conversationCard } from './feishu-projection.js'
+import { FeishuTopicStore } from './feishu-topic-store.js'
 import { RoleFeishuStore, type RoleNotification } from './role-feishu-store.js'
 import { deliverNext, type FeishuDeliveryLedger } from './feishu-delivery.js'
-import { runSchema, taskSchema } from './business-contracts.js'
-import { HumanStore } from './human-store.js'
+import { runSchema } from './business-contracts.js'
 
 /** 一个Run一张卡，按该Run固定的应用和会话投递，不能从最新角色倒推历史路由。 */
 export const flushRoleFeishuNotification = async (input: {
@@ -67,8 +67,14 @@ const deliver = async (
     .digest('hex')
     .slice(0, 50)
 
+  const run = input.store.get('runs', pending.runId, runSchema)
+
   const messageId = await input.transport.send({
     chatId: input.binding.chatId,
+    replyTo: new FeishuTopicStore(input.store).replyTarget(
+      input.binding.chatId,
+      run.taskId,
+    ),
     content,
     uuid,
   })
@@ -89,20 +95,5 @@ const contentForRun = (
   const run = store.get('runs', runId, runSchema)
   if (run.roleSnapshot.feishuBinding?.id !== binding.id)
     throw new Error('FEISHU_IDENTITY_MISMATCH')
-  const task = store.get('tasks', run.taskId, taskSchema)
-
-  const request = new HumanStore(store)
-    .list()
-    .filter((item) => item.runId === runId)
-    .at(-1)
-
-  return JSON.stringify(
-    taskStatusCard({
-      task,
-      run,
-      ...(request ? { request } : {}),
-      bindingVersion: binding.version,
-      bindingId: binding.id,
-    }),
-  )
+  return conversationCard({ store, taskId: run.taskId, runId, binding })
 }

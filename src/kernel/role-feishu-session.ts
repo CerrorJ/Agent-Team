@@ -22,6 +22,8 @@ import {
 } from './feishu-delivery.js'
 import { feishuCredentialError } from './credential-contracts.js'
 import { roleActionBinding } from './feishu-action-route.js'
+import { receiveFeishuMessage } from './feishu-inbox.js'
+import { applyFeishuStop } from './feishu-stop.js'
 import { applyFeishuAction } from './feishu-actions.js'
 import { publicError } from './public-errors.js'
 
@@ -29,6 +31,7 @@ export interface RoleFeishuSessionOptions {
   store: WorkspaceStore
   service: WorkspaceService
   binding: FeishuBinding
+  roleId: string
   credentials: FeishuCredentialResolver
   projectOnly?: boolean
   factory?: FeishuTransportFactory
@@ -103,6 +106,7 @@ export class RoleFeishuSession {
       binding: this.options.binding,
       secret,
       onAction: (raw) => this.action(raw),
+      onMessage: (raw) => this.message(raw),
     })
     this.timer = setInterval(() => this.tick(), 1000)
     this.timer.unref()
@@ -143,7 +147,7 @@ export class RoleFeishuSession {
   }
 
   async drain(): Promise<void> {
-    await this.inFlight
+    await Promise.all([this.inFlight, ...this.replies])
   }
 
   private bindings(): FeishuBinding[] {
@@ -157,9 +161,28 @@ export class RoleFeishuSession {
       )
   }
 
+  /** 回话是否送达不影响业务；失败时用户仍能从卡片和桌面看到状态。 */
+  private message(raw: unknown): void {
+    const { transport } = this
+    if (this.closed || !transport) return
+    this.track(
+      receiveFeishuMessage({ ...this.options, transport }, raw).catch(
+        () => undefined,
+      ),
+    )
+  }
+
+  private readonly replies = new Set<Promise<void>>()
+  private track(reply: Promise<void>): void {
+    this.replies.add(reply)
+    void reply.finally(() => this.replies.delete(reply))
+  }
+
   private action(raw: unknown) {
     try {
       if (this.closed) throw new Error('FEISHU_IDENTITY_MISMATCH')
+      if (applyFeishuStop({ ...this.options, raw }))
+        return { toast: { type: 'success', content: '正在停止任务' } }
 
       const binding = roleActionBinding({
         store: this.options.store,
