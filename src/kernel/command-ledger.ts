@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { WorkspaceStore } from './workspace-store.js'
-import type { BusinessCommand } from './business-contracts.js'
 
 /** 在同一事务内校验幂等键；键相同但正文不同必须拒绝，不能静默复用。 */
 export class CommandLedger {
   constructor(private readonly store: WorkspaceStore) {}
 
-  find<T>(input: { key: string; command: BusinessCommand }): T | undefined {
+  find<T>(input: {
+    key: string
+    command: Record<string, unknown>
+  }): T | undefined {
     const receipt = this.store.database
       .prepare(
         'SELECT request_digest,response FROM command_receipts WHERE idempotency_key=?',
@@ -25,7 +27,7 @@ export class CommandLedger {
   }
 
   execute<T>(
-    input: { key: string; command: BusinessCommand },
+    input: { key: string; command: Record<string, unknown> },
     operation: () => T,
   ): T {
     const digest = createHash('sha256')

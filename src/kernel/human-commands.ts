@@ -57,15 +57,28 @@ export const resolveHumanRequest = (
     approveSpec({ store, run, payload, delivery })
     return { id: request.id }
   }
-  // 不同意产品方案就是要求修改，带着意见回到同一会话，不算执行失败。
-  if (command.response.decision === 'rejected' && payload.kind !== 'spec') {
+  // 不同意产品方案就是要求修改，拒绝危险操作则由 CLI 收尾汇报；其余拒绝结束本次执行。
+  if (
+    command.response.decision === 'rejected' &&
+    payload.kind !== 'spec' &&
+    payload.kind !== 'operation'
+  ) {
     failWaitingRun(store, run, 'HUMAN_REQUEST_REJECTED')
     return { id: request.id }
   }
+  continueWithDecision(store, run, decided)
+  return { id: request.id }
+}
 
+/** 带着决定回到提出请求的同一会话；由调用方提供事务。 */
+export const continueWithDecision = (
+  store: WorkspaceStore,
+  run: Run,
+  decided: HumanRequest,
+): void => {
   const segment = store.database
     .prepare('SELECT session_id FROM execution_segments WHERE id=?')
-    .get(request.segmentId)
+    .get(decided.segmentId)
 
   if (typeof segment?.session_id !== 'string' || !segment.session_id)
     throw new Error('HUMAN_SESSION_REQUIRED')
@@ -77,12 +90,11 @@ export const resolveHumanRequest = (
     processState: 'not_started',
     pendingHumanRequestId: null,
     continuation: {
-      requestId: request.id,
+      requestId: decided.id,
       sessionId: segment.session_id,
       prompt: continuationPrompt(decided),
     },
   })
-  return { id: request.id }
 }
 
 const assertRequestCurrent = (

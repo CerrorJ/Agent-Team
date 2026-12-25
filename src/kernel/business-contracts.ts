@@ -3,6 +3,7 @@ import {
   projectSettingsFields,
   projectConfigureCommandSchema,
   projectConfirmDirectoryCommandSchema,
+  projectEnsureDefaultCommandSchema,
 } from './project-contracts.js'
 import { runReconcileCommandSchema } from './run-reconcile-contracts.js'
 import { configurationFingerprintSchema } from './preflight-fingerprint.js'
@@ -40,6 +41,7 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
   ...scheduleCommandSchemas,
   taskUpdateRunInputSchema,
   projectConfigureCommandSchema,
+  projectEnsureDefaultCommandSchema,
   projectConfirmDirectoryCommandSchema,
   runReconcileCommandSchema,
   z

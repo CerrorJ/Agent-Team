@@ -16,6 +16,7 @@ export const runPreviewSchema = z
     truncated: z.boolean(),
     steps: z.array(runStepSchema).max(80),
     omittedSteps: z.number().int().nonnegative(),
+    contextUsedTokens: z.number().int().nonnegative().optional(),
   })
   .strict()
   .nullable()

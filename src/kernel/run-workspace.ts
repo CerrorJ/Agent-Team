@@ -31,8 +31,10 @@ export const runWorkspaceMode = (run: Run): WorkspaceMode =>
 
 /** 注册为Git的项目丢失仓库仍报错，不会悄悄降级为共享目录。 */
 export const sharedFolderProject = (project: Project): boolean =>
-  project.gitAtRegistration === false &&
-  !isRepositoryRoot(project.repositoryPath)
+  // 默认工作目录里即使有人执行过 git init，也仍是共用目录。
+  project.isDefault === true ||
+  (project.gitAtRegistration === false &&
+    !isRepositoryRoot(project.repositoryPath))
 
 /** 目录本身是Git仓库根才算；读不到（无Git、目录不可访问）按普通文件夹，由准备阶段再校验目录。 */
 const isRepositoryRoot = (path: string): boolean => {

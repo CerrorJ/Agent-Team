@@ -9,6 +9,11 @@ export const projectSettingsFields = {
   defaultTeamId: z.string().uuid().nullable().optional(),
 }
 
+/** 不选项目直接对话前调用；重复调用返回同一个默认工作目录。 */
+export const projectEnsureDefaultCommandSchema = z
+  .object({ type: z.literal('project.ensureDefault') })
+  .strict()
+
 export const projectConfigureCommandSchema = z
   .object({
     type: z.literal('project.configure'),

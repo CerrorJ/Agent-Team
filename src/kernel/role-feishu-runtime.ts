@@ -7,6 +7,8 @@ import { feishuAppIdSchema, type FeishuBinding } from './feishu-contracts.js'
 import type { FeishuTransportFactory } from './feishu-transport.js'
 import { roleVersionSchema, runSchema } from './business-contracts.js'
 import { RoleFeishuSession } from './role-feishu-session.js'
+import { FeishuRestoreStore } from './feishu-restore-store.js'
+import { RoleReadinessStore } from './role-readiness-store.js'
 import { RoleFeishuStore } from './role-feishu-store.js'
 import { feishuCredentialError } from './credential-contracts.js'
 
@@ -65,6 +67,42 @@ export class RoleFeishuRuntime {
       return previous
     }
     return this.connectApp(roleId, bot, previous?.projectOnly ?? true)
+  }
+
+  /**
+   * 与 Agent-Team 一致，启动后机器人即在线，不必每次手动连接。
+   * 恢复自备份且未经确认的关联保持断开；连接失败只反映在状态里，不影响启动。
+   * 角色数据损坏时不连接，内核仍要能启动并给出诊断。
+   */
+  restore(): void {
+    try {
+      this.connectRoles()
+    } catch {
+      return
+    }
+    this.projects.restore()
+  }
+
+  private connectRoles(): void {
+    const { store, credentials } = this.options
+    const restored = new FeishuRestoreStore(store)
+
+    const roles = new Map(
+      store
+        .list('role_versions', roleVersionSchema)
+        .map((role) => [role.id, role]),
+    )
+
+    for (const role of credentials ? roles.values() : [])
+      if (
+        role.feishuBinding?.enabled &&
+        !new RoleReadinessStore(store).read(role).archivedAt &&
+        !restored.isPending({ kind: 'role', roleId: role.id })
+      )
+        void this.connect({
+          roleId: role.id,
+          expectedRoleVersion: role.version,
+        }).catch(() => undefined)
   }
 
   async connect(input: {
@@ -178,6 +216,7 @@ export class RoleFeishuRuntime {
     const session = new RoleFeishuSession({
       ...this.options,
       binding,
+      roleId,
       projectOnly,
       credentials: this.options.credentials!,
     })

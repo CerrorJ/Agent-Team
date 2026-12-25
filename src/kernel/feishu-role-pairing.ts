@@ -252,6 +252,7 @@ export class FeishuRolePairing {
 const botPermissions = [
   'im:message:send_as_bot',
   'im:message.p2p_msg:readonly',
+  'im:message.group_at_msg:readonly',
   'im:chat:readonly',
   'im:chat:create',
 ]

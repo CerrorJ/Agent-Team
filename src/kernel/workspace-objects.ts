@@ -17,6 +17,7 @@ import {
   teamVersionSchema,
 } from './product-contracts.js'
 import { roleTrialSchema, roleConfigurationFields } from './role-contracts.js'
+import { runUsageSchema } from './run-usage-contracts.js'
 import { taskEngineSchema } from './task-engine-contracts.js'
 import {
   historySessionSchema,
@@ -42,6 +43,8 @@ export const projectSchema = z
     name: shortText,
     repositoryPath: z.string().min(1).max(4096),
     ...projectSettingsFields,
+    /** 不选项目的对话所用的默认工作目录，由内核建立，全库至多一个。 */
+    isDefault: z.literal(true).optional(),
     gitUrl: z.string().max(4096),
     gitAtRegistration: z.boolean().optional(),
     directoryIdentity: directoryIdentitySchema.optional(),
@@ -182,6 +185,7 @@ export const runSchema = z
       .optional(),
     /** 首次执行接上的历史 CLI 会话。 */
     historySessionId: id.optional(),
+    usage: runUsageSchema.optional(),
     /** 由定时任务发起时记录计划触发时间。 */
     scheduledFor: z.string().datetime().optional(),
     createdAt: z.string().datetime(),
