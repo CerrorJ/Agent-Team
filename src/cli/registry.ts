@@ -1,5 +1,6 @@
 import { ClaudeAdapter } from './claude-adapter.js'
 import { CodexAdapter } from './codex-adapter.js'
+import { codexRoleProvider } from './codex-provider.js'
 import type { CliAdapter, CliId } from './types.js'
 
 // 按 ID 取适配器、列出当前支持的引擎、校验环境变量
@@ -8,7 +9,14 @@ const adapters: Record<CliId, CliAdapter> = {
   codex: new CodexAdapter(),
 }
 
-export const getCliAdapter = (id: CliId): CliAdapter => adapters[id]
+/** 执行任务时传入角色的变量，使单独配置的 Codex 模型服务生效。 */
+export const getCliAdapter = (
+  id: CliId,
+  roleEnv?: Record<string, string>,
+): CliAdapter => {
+  const provider = id === 'codex' ? codexRoleProvider(roleEnv) : undefined
+  return provider ? new CodexAdapter(undefined, provider) : adapters[id]
+}
 
 export const listCliAdapters = (): CliAdapter[] => Object.values(adapters)
 

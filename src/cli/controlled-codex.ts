@@ -57,6 +57,20 @@ export const controlledCodexArgs = (input: {
   return args
 }
 
+/**
+ * 可写角色的双向执行：沙箱与审批策略在开会话时指定，其余参数与 exec 相同。
+ * app-server 不能忽略用户配置里的 MCP，会绕过只读限制，因此只读角色不使用。
+ */
+export const controlledAppServerArgs = (
+  policy: ControlledCodexPolicy,
+): string[] => [
+  ...withoutCloudApps,
+  ...(policy.providerBaseUrl ? providerArgs(policy.providerBaseUrl) : []),
+  ...(policy.appTools ? codexTrustedToolArgs(policy.appTools) : []),
+  'app-server',
+  '--stdio',
+]
+
 export const providerArgs = (baseUrl: string): string[] => [
   '-c',
   'model_provider="weftpilot"',

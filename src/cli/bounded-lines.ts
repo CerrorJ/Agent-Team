@@ -6,9 +6,12 @@ export const readBoundedLines = (input: {
   stream: Readable
   onLine: (line: string) => void
   onOverflow: () => void
+  /** 逐字输出的协议开销远大于正文，双向执行需要更高的总量上限。 */
+  maxTotalBytes?: number
 }): void => {
   const decoder = new StringDecoder('utf8')
   let pending = ''
+  const maxTotalBytes = input.maxTotalBytes ?? 32 * 1024 * 1024
   let total = 0
   let overflowing = false
 
@@ -26,7 +29,7 @@ export const readBoundedLines = (input: {
     if (overflowing) return
     total += chunk.length
     if (
-      total > 32 * 1024 * 1024 ||
+      total > maxTotalBytes ||
       Buffer.byteLength(pending, 'utf8') + chunk.length > 1024 * 1024
     ) {
       overflowing = true

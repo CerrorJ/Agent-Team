@@ -19,6 +19,11 @@ for (const file of [
   'controlled-codex',
   'controlled-claude',
   'bounded-lines',
+  'interactive-runner',
+  'codex-connection',
+  'codex-thread',
+  'json-rpc-client',
+  'run-collector',
   'process-stop',
 ])
   await check(`src/cli/${file}.ts`)

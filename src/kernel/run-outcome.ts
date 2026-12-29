@@ -8,6 +8,7 @@ import {
   type Run,
   type Task,
 } from './business-contracts.js'
+import { unsentSupplements } from './supplement-delivery.js'
 import { collectWorkspaceDelivery } from './run-workspace.js'
 import type { HumanActor } from './human-contracts.js'
 import type { ProcessEvidence } from './run-process-evidence.js'
@@ -95,8 +96,7 @@ const persistOutcome = (input: PreparedOutcome): void => {
 
 /** 团队由主理人在内部验收，成员结果与最终交付都不等待用户；单人对话仍由用户验收。 */
 export const completedStatus = (task: Task, run: Run): Task['status'] => {
-  const sent = new Set(run.supplementSnapshot?.map((entry) => entry.id))
-  const waiting = task.supplements?.some((entry) => !sent.has(entry.id))
+  const waiting = unsentSupplements(task.supplements, run).length > 0
   // 执行期间收到的消息还没处理，对话仍待继续；固定分工的子任务须先验收。
   if (waiting && !task.parentTaskId) return 'ready'
   return task.collaboration || task.dispatch ? 'done' : 'in_review'

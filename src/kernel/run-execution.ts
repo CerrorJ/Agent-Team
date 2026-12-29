@@ -15,6 +15,7 @@ import { runSessionId } from './conversation-resume.js'
 import { finishRun, RunSettlementError } from './run-outcome.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import type { CredentialResolver } from './credential-contracts.js'
+import { closeLiveInput, openLiveInput } from './live-input.js'
 import { clearRunPreview } from './live-cli.js'
 import { recordRunUsage } from './run-usage.js'
 import { executionFailureCode } from './execution-failure.js'
@@ -45,6 +46,7 @@ export const executeQueuedRun = async (
   let staged: Run | undefined
   try {
     if (!prepareState(store, runId)) return
+    openLiveInput({ store, runId, controller })
     let run = store.get('runs', runId, runSchema)
     const runtime = await executionModel(run, input.credentials)
     run = prepareExecutionDirectory({
@@ -68,12 +70,14 @@ export const executeQueuedRun = async (
       buildRunCliOptions({ store, run, controller, segmentId, runtime }),
     )
 
+    await closeLiveInput(store, runId)
     backendLimits.clear(run.roleSnapshot)
     recordRunUsage(store, runId, result.stats)
     verifyRunSkills(store, run)
 
     finishRun({ store, runId, result, dataDirectory: input.dataDirectory })
   } catch (error) {
+    await closeLiveInput(store, runId)
     const failureCode = executionFailureCode(error, staged?.roleSnapshot)
 
     settleFailure({ store, runId, failureCode })

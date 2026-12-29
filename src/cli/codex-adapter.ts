@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { CodexConnection } from './codex-connection.js'
+import type { InteractivePlan } from './interactive.js'
 import {
+  controlledAppServerArgs,
   controlledCodexArgs,
   withoutCloudApps,
   providerArgs,
@@ -15,15 +18,9 @@ import {
   type CliRunStats,
   CODEX_REASONING_EFFORTS,
 } from './types.js'
-import {
-  CLARIFICATION_TOOL_NAME,
-  PRODUCT_SPEC_TOOL_NAME,
-  DISPATCH_TASK_TOOL_NAME,
-  REQUEST_APPROVAL_TOOL_NAME,
-  PLAN_REVIEW_TOOL_NAME,
-  SCHEDULE_MANAGE_TOOL_NAME,
-  codexAppToolArgs,
-} from './app-tools.js'
+import { codexAppServerToolArgs, codexAppToolArgs } from './app-tools.js'
+import { codexToolEnded, codexToolStarted } from './codex-items.js'
+import type { CodexProvider } from './codex-provider.js'
 
 interface CodexEvent {
   type?: unknown
@@ -69,108 +66,6 @@ const configuredCodexModel = (): string | undefined => {
   )
 }
 
-const shortText = (value: unknown, maxLength = 72): string | undefined => {
-  if (typeof value !== 'string') return undefined
-  const text = value.replace(/\s+/g, ' ').trim()
-  if (!text) return undefined
-  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text
-}
-
-const firstChangedPath = (
-  item: Record<string, unknown>,
-): string | undefined => {
-  if (typeof item.path === 'string') return shortText(item.path)
-  if (!Array.isArray(item.changes)) return undefined
-  const change = item.changes.find(isRecord)
-  return change ? shortText(change.path) : undefined
-}
-
-const toolInfo = (
-  item: Record<string, unknown>,
-):
-  | {
-      toolName: string
-      label: string
-      detail?: string
-    }
-  | undefined => {
-  if (item.type === 'command_execution') {
-    const detail = shortText(item.command)
-    return {
-      toolName: 'Bash',
-      label: '运行命令',
-      ...(detail ? { detail } : {}),
-    }
-  }
-  if (item.type === 'file_change') {
-    const detail = firstChangedPath(item)
-    return {
-      toolName: 'Edit',
-      label: '修改文件',
-      ...(detail ? { detail } : {}),
-    }
-  }
-  if (item.type === 'web_search') {
-    const detail = shortText(item.query)
-    return {
-      toolName: 'WebSearch',
-      label: '搜索资料',
-      ...(detail ? { detail } : {}),
-    }
-  }
-  if (item.type === 'mcp_tool_call') {
-    const server = typeof item.server === 'string' ? item.server : ''
-    const tool = typeof item.tool === 'string' ? item.tool : ''
-    const detail = shortText([server, tool].filter(Boolean).join('.'))
-    return {
-      toolName: 'MCP',
-      label: '调用外部工具',
-      ...(detail ? { detail } : {}),
-    }
-  }
-  return undefined
-}
-
-const appToolNames: readonly string[] = [
-  CLARIFICATION_TOOL_NAME,
-  PRODUCT_SPEC_TOOL_NAME,
-  DISPATCH_TASK_TOOL_NAME,
-  REQUEST_APPROVAL_TOOL_NAME,
-  SCHEDULE_MANAGE_TOOL_NAME,
-  PLAN_REVIEW_TOOL_NAME,
-]
-
-// 应用层 MCP 工具（agent_team 服务）的统一名；其他条目返回 undefined
-const appToolName = (item: Record<string, unknown>): string | undefined =>
-  item.type === 'mcp_tool_call' &&
-  item.server === 'agent_team' &&
-  typeof item.tool === 'string' &&
-  appToolNames.includes(item.tool)
-    ? item.tool
-    : undefined
-
-/**
- * 受控模式下人工请求的结束事件。codex-cli 0.175.0 实测：成功为 status=completed 且
- * error=null；参数未过校验或被策略拒绝均为 status=failed。未知状态按未成功处理，
- * 避免把含义不明的结束当成所有者可以批准的请求。
- */
-const appToolEnd = (id: string, item: Record<string, unknown>): CliEvent => {
-  const input = item.arguments ?? item.input
-  return {
-    type: 'tool_end',
-    toolUseId: id,
-    failed:
-      item.status !== 'completed' ||
-      (item.error !== undefined && item.error !== null) ||
-      reportsToolError(item.result),
-    ...(input !== undefined && input !== null ? { input } : {}),
-  }
-}
-
-/** 工具自己判定参数不合规时以 isError 回执，条目状态仍可能是 completed。 */
-const reportsToolError = (result: unknown): boolean =>
-  isRecord(result) && (result.isError === true || result.is_error === true)
-
 const parseStats = (usage: unknown): CliRunStats | undefined => {
   if (!isRecord(usage)) return undefined
   const inputTokens = asNumber(usage.input_tokens)
@@ -209,7 +104,11 @@ export class CodexAdapter implements CliAdapter {
   // 桌面受控路径等工具成功结束再停止；独立飞书服务没有策略对象，保持原有时机。
   readonly stopToolConfirmation: 'start' | 'completed'
 
-  constructor(private readonly controlledPolicy?: ControlledCodexPolicy) {
+  constructor(
+    private readonly controlledPolicy?: ControlledCodexPolicy,
+    /** 仅独立飞书服务使用；桌面内核的服务在策略对象里。 */
+    private readonly roleProvider?: CodexProvider,
+  ) {
     this.stopToolConfirmation = controlledPolicy ? 'completed' : 'start'
   }
 
@@ -236,6 +135,7 @@ export class CodexAdapter implements CliAdapter {
 
     const args = [
       ...codexAppToolArgs(),
+      ...(this.roleProvider?.args ?? []),
       'exec',
       '--json',
       '--skip-git-repo-check',
@@ -282,6 +182,7 @@ export class CodexAdapter implements CliAdapter {
 
     const args = [
       ...codexAppToolArgs(),
+      ...(this.roleProvider?.args ?? []),
       'exec',
       'resume',
       '--json',
@@ -320,10 +221,28 @@ export class CodexAdapter implements CliAdapter {
       args: [
         ...(this.controlledPolicy ? withoutCloudApps : []),
         ...(baseUrl ? providerArgs(baseUrl) : []),
+        ...(this.roleProvider?.args ?? []),
         'app-server',
         '--stdio',
       ],
       sessionId,
+    }
+  }
+
+  /** 只读角色保持 exec；没有策略对象的独立飞书服务与它的 exec 一样是完全访问。 */
+  interactivePlan(): InteractivePlan | undefined {
+    const policy = this.controlledPolicy
+    if (policy?.permission === 'read-only') return undefined
+    return {
+      args: policy
+        ? controlledAppServerArgs(policy)
+        : [
+            ...codexAppServerToolArgs(),
+            ...(this.roleProvider?.args ?? []),
+            'app-server',
+            '--stdio',
+          ],
+      connect: (host) => new CodexConnection(host, this.roleProvider?.id),
     }
   }
 
@@ -387,44 +306,9 @@ export class CodexAdapter implements CliAdapter {
         result,
       ]
     }
-    if (typeof item.id !== 'string') return []
-    const tool = toolInfo(item)
-    if (!tool) return []
-    if (event.type === 'item.started') {
-      const events: CliEvent[] = [
-        {
-          type: 'tool_start',
-          toolUseId: item.id,
-          ...tool,
-        },
-      ]
-
-      // 应用层 MCP 工具（agent_team 服务）：额外吐 tool_call，把原始入参交给应用层
-      const appTool = appToolName(item)
-      if (appTool) {
-        events.push({
-          type: 'tool_call',
-          toolUseId: item.id,
-          toolName: appTool,
-          input: item.arguments ?? item.input,
-        })
-      }
-      return events
-    }
-    if (event.type === 'item.completed') {
-      if (this.controlledPolicy && appToolName(item))
-        return [appToolEnd(item.id, item)]
-      const exitCode = asNumber(item.exit_code)
-      return [
-        {
-          type: 'tool_end',
-          toolUseId: item.id,
-          failed:
-            item.status === 'failed' ||
-            (exitCode !== undefined && exitCode !== 0),
-        },
-      ]
-    }
+    const controlled = this.controlledPolicy !== undefined
+    if (event.type === 'item.started') return codexToolStarted(item)
+    if (event.type === 'item.completed') return codexToolEnded(item, controlled)
     return []
   }
 }

@@ -100,6 +100,8 @@ export type CliEvent =
       appRequest?: import('../domain/run-tools.js').AppRequest
     }
   | { type: 'retry'; attempt: number; delayMs: number; reason: string }
+  // 双向执行没能开始，改用一次性执行；此时模型还没有收到任何内容。
+  | { type: 'fallback'; reason: string }
   | {
       type: 'error'
       message: string
@@ -131,6 +133,8 @@ export interface CliAdapter {
   buildCompactPlan(sessionId: string, instructions?: string): CliCompactPlan
   // 原始输出 -> 统一事件
   parseEvents(line: string): CliEvent[]
+  /** 支持双向执行时返回启动计划；undefined 表示只能一次性执行。 */
+  interactivePlan?(): import('./interactive.js').InteractivePlan | undefined
 }
 
 export interface CliRunResult {

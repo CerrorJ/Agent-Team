@@ -10,6 +10,7 @@ import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
 import { runToolContext } from './run-tools.js'
 import { recordLiveCli } from './live-cli.js'
+import { changeLiveInput } from './live-input.js'
 
 /** 单段执行时限；对账也用它限定可归属后代的创建时间。 */
 export const segmentTimeoutMs = 30 * 60_000
@@ -59,6 +60,7 @@ export const buildRunCliOptions = (input: {
       if (!recordLiveCli({ store, runId, segmentId, event, defaultClaude }))
         recordActivity({ store, runId, event, controller })
     },
+    onLiveInput: (state) => changeLiveInput(store, runId, state),
     onProcessStart: (pid) =>
       recordProcess({ store, segmentId, pid, controller }),
     onProcessStop: (report) => recordStop({ store, runId, controller, report }),
@@ -113,7 +115,9 @@ const recordActivity = (input: {
         ? '日志已达到保留上限'
         : input.event.type === 'tool_start'
           ? input.event.toolName
-          : input.event.type
+          : input.event.type === 'fallback'
+            ? `fallback:${input.event.reason}`
+            : input.event.type
 
     input.store.transaction(() =>
       input.store.event('run.activity', {

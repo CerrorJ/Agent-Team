@@ -32,6 +32,8 @@ import type { SkillDiscovery } from './skill-discovery.js'
 import type { SkillFetch } from './skill-download.js'
 import { reconcileDefaultProject } from './default-project.js'
 import { updateTaskRunInput } from './task-run-input.js'
+import { steerRun } from './run-steer.js'
+import { flushLiveInput } from './live-input.js'
 import { archiveTask } from './task-archive.js'
 import { requestCompaction } from './context-compaction.js'
 import { nativeCliSessions, type CliSessionPort } from './cli-session-port.js'
@@ -124,6 +126,9 @@ export class WorkspaceService {
           : ('completed' as const),
     }))
 
+    // 提交之后才送入：回执和消息都已保存，送入中途退出也不会丢失或重复。
+    if (input.command.type === 'run.steer')
+      flushLiveInput(this.options.store, input.command.runId)
     this.scheduler?.kick()
     this.skills?.kick()
     return result
@@ -265,6 +270,7 @@ type RecordCommand = Extract<
       | 'task.updateRunInput'
       | 'task.compact'
       | 'run.reconcile'
+      | 'run.steer'
       | 'project.confirmDirectory'
   }
 >
@@ -275,6 +281,7 @@ const isRecordCommand = (command: BusinessCommand): command is RecordCommand =>
     'task.updateRunInput',
     'task.compact',
     'run.reconcile',
+    'run.steer',
     'project.confirmDirectory',
   ].includes(command.type)
 
@@ -288,6 +295,8 @@ const prepareRecordCommand = (
       return () => archiveTask(store, command)
     case 'task.updateRunInput':
       return () => updateTaskRunInput(store, command)
+    case 'run.steer':
+      return () => steerRun(store, command)
     case 'task.compact':
       return () => requestCompaction(store, command)
     case 'run.reconcile':

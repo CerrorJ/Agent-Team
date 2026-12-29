@@ -52,6 +52,7 @@
 - **实时执行轨迹**：实时呈现当前执行步骤、工具名称（带中文动作标签）、耗时、Token 累计、上下文窗口占用比例。
 - **节流刷新机制**：内置 `ThrottledCardUpdater`（1 秒时间窗口合并 + 串行链），杜绝卡片闪烁与飞书 API 限流。
 - **前台测试同步执行保障**：冒烟验证与验收测试全链路强制要求前台同步阻塞执行，严格禁止派发静默后台进程。确保 CLI 工具输出、退出码与卡片步骤实时对应，杜绝后台静默执行导致的任务提前误判完成或漏报测试失败。
+- **执行中插话（默认关闭）**：在 `.env` 设置 `CLI_INTERACTIVE=codex` 后，Codex 任务执行中直接在话题里发消息即可补充要求，卡片会显示是否送达。详见[双向执行与运行中插话](docs/interactive-execution.md)。
 - **一键中止**：执行中卡片自带红色「停止任务」按钮，可随时中止在途执行。
 - **超长回答折叠展示**：900 字符内直接展示，超过 900 字符自动收起并附带「查看完整回答」折叠面板；超过 6000 字符时自动分条续发。
 
@@ -205,6 +206,7 @@ cp .env.example .env
 - `OWNER_OPEN_ID`: 你的飞书 `open_id`（可通过启动后发送消息从终端日志 `sender=` 处获取）
 - `CLI_WORKDIR`: 默认代码执行目录（留空则默认为当前项目根目录）
 - `SCHEDULE_API_PORT`: 定时任务本地管理接口端口（默认 `3101`）
+- `CLI_INTERACTIVE`: 填 `codex` 打开执行中插话，留空为关闭
 
 #### 3.2 复制并配置 `config/bots.json`
 
@@ -385,6 +387,7 @@ Agent Team 启动，正在建立飞书长连接…
    - **第二优先级**：`config/bots.json` 中为该角色配置的 `cliEnv` 映射环境变量；
    - **第三优先级**：宿主进程环境变量（`.env` 或系统环境中的 `ANTHROPIC_*`、`OPENAI_*`、`CODEX_*`、`MAX_THINKING_TOKENS`、`CODEX_REASONING_EFFORT` 等）；
    - **默认回退**：各 CLI 本地用户级配置（或 CC Switch 切换的服务/官方端点）。
+   - **Codex 的端点与密钥**：只有前两级（角色自己的配置）会生效，宿主环境里的 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 不会改变本机 Codex 的登录方式。端点须支持 Responses 接口，地址通常以 `/v1` 结尾。Codex 会话绑定创建时的服务，在官方服务与自定义端点之间切换后，旧话题需先发送 `/new`；只更换自定义端点的地址不受影响。
 2. **思考 / 推理等级白名单校验**：
    - **Codex**：限制为 `low`、`medium`、`high`，对应启动参数 `-c model_reasoning_effort="..."`；
    - **Claude**：支持预设 `low`（4000）、`medium`（8000）、`high`（16000）、`max` / `ultrathink`（31999）、`off` / `none` / `0`（0），以及 `0` 至 `1000000` 之间的整数 Token 预算，映射至 `MAX_THINKING_TOKENS`；

@@ -3,8 +3,9 @@ import { buildTaskCard, ThrottledCardUpdater } from '../im/card.js'
 import type { BotConfig } from '../core/bot-registry.js'
 import { formatApprovalDecision, type ApprovalFlow } from '../core/approval.js'
 import { TaskProgressTracker } from '../core/task-progress.js'
+import { endActiveRun, type ActiveRun } from '../core/task-abort.js'
 import { getCliAdapter } from '../cli/registry.js'
-import { executeCli } from './cli-execution.js'
+import { executeCli, taskContextEnv } from './cli-execution.js'
 import { sendResultNotification } from './notification-service.js'
 import { markSessionIdle } from './session-view.js'
 import type { AppRuntime } from './runtime.js'
@@ -14,13 +15,19 @@ export const continueApprovalFlow = async (options: {
   bot: Bot
   config: BotConfig
   flow: ApprovalFlow
-  run: AbortController
+  run: ActiveRun
 }): Promise<void> => {
   const { bot, config, flow, run, runtime } = options
   const session = runtime.sessions.get(flow.sessionId)
   if (!session) throw new Error('审批对应的会话已经失效')
 
-  const adapter = getCliAdapter(session.cliId)
+  const adapter = getCliAdapter(session.cliId, config.cliEnv)
+
+  // 续跑时同样可能创建定时任务，工具要知道结果发回哪里。
+  const cliEnv = {
+    ...config.cliEnv,
+    ...taskContextEnv(session.chatId, flow.ownerOpenId),
+  }
 
   const progress = new TaskProgressTracker(
     Date.now,
@@ -73,7 +80,7 @@ export const continueApprovalFlow = async (options: {
       formatApprovalDecision(flow),
       session.workspaceDir,
       session.cliSessionId,
-      run.signal,
+      run,
       [],
       (event) => {
         if (
@@ -87,7 +94,7 @@ export const continueApprovalFlow = async (options: {
         progress.accept(event)
         renderProgress()
       },
-      config.cliEnv,
+      cliEnv,
     )
 
     clearInterval(heartbeat)
@@ -122,7 +129,7 @@ export const continueApprovalFlow = async (options: {
     })
   } catch (error) {
     clearInterval(heartbeat)
-    const aborted = run.signal.aborted
+    const aborted = run.controller.signal.aborted
     await cardUpdater.finish(
       buildTaskCard({
         title: adapter.displayName,
@@ -134,9 +141,7 @@ export const continueApprovalFlow = async (options: {
     )
   } finally {
     clearInterval(heartbeat)
-    if (runtime.activeRuns.get(session.id)?.controller === run) {
-      runtime.activeRuns.delete(session.id)
-    }
+    endActiveRun(runtime.activeRuns, session.id, run)
     await markSessionIdle(runtime.sessions, session.id)
   }
 }

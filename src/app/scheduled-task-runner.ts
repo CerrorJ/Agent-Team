@@ -5,6 +5,7 @@ import { getCliAdapter } from '../cli/registry.js'
 import { buildBotPrompt } from '../core/bot-registry.js'
 import type { AppRuntime } from './runtime.js'
 import type { ScheduledTask } from '../core/schedule.js'
+import { taskContextEnv } from './cli-execution.js'
 import { markSessionIdle } from './session-view.js'
 
 export const runScheduledTaskDirectly = async (options: {
@@ -54,7 +55,7 @@ export const runScheduledTaskDirectly = async (options: {
     options.defaultProductDeliveryMode,
   )
 
-  const adapter = getCliAdapter(session.cliId)
+  const adapter = getCliAdapter(session.cliId, target.cliEnv)
   const run = new AbortController()
   try {
     const result = await runCli({
@@ -66,8 +67,7 @@ export const runScheduledTaskDirectly = async (options: {
       // 把群聊与发起人传给子进程，应用层工具（确认卡片等）要知道结果发回哪里
       env: {
         ...target.cliEnv,
-        AGENT_TEAM_CHAT_ID: task.chatId,
-        AGENT_TEAM_OWNER_OPEN_ID: task.creatorOpenId,
+        ...taskContextEnv(task.chatId, task.creatorOpenId),
       },
       onEvent: (event) => {
         if (event.type === 'tool_start') {
