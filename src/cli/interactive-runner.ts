@@ -4,6 +4,7 @@ import {
   WorkNotStartedError,
   type InteractiveConnection,
   type InteractivePlan,
+  type OpenRequest,
 } from './interactive.js'
 import { cliModelOptions } from './model-options.js'
 import { runWithProviderRetry, totalTimeoutMs } from './provider-attempts.js'
@@ -59,7 +60,8 @@ class InteractiveSegment {
   private opened: Promise<void> = Promise.resolve()
   private termination: Promise<boolean> | undefined
   private notStarted: WorkNotStartedError | undefined
-  private phase: 'opening' | 'working' | 'finished' = 'opening'
+  private readonly request: OpenRequest
+  private phase: 'opening' | 'working' | 'draining' | 'finished' = 'opening'
   private exited = false
   private inputFailed = false
   private outputOverflow = false
@@ -71,7 +73,14 @@ class InteractiveSegment {
     private readonly limits: InteractiveLimits,
   ) {
     const { adapter, env, environment, cwd, sessionId } = options
-    this.child = spawnCli(adapter.command, plan.args, {
+    this.request = {
+      prompt: options.prompt,
+      cwd,
+      ...(sessionId ? { sessionId } : {}),
+      ...cliModelOptions(adapter.id, env),
+    }
+    const args = [...plan.args, ...(plan.sessionArgs?.(this.request) ?? [])]
+    this.child = spawnCli(adapter.command, args, {
       cwd,
       env: { ...cliEnvironment(environment), ...env },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -79,7 +88,8 @@ class InteractiveSegment {
     this.connection = plan.connect({
       write: (line) => this.write(line),
       emit: (event) => this.emit(event),
-      finished: () => this.finished(),
+      finished: (how) => this.finished(how),
+      drain: () => this.drain(),
     })
     this.gate = createStopToolGate({
       toolNames: options.stopToolNames ?? [],
@@ -123,7 +133,7 @@ class InteractiveSegment {
       },
       maxTotalBytes: maxOutputBytes,
     })
-    // app-server 的 stderr 是运行日志，会混入与本次执行无关的报错，不能用来判断失败原因。
+    // 双向执行的失败原因都在协议里；app-server 的 stderr 是运行日志，会混入与本次执行无关的报错，不能用来判断失败原因。
     this.child.stderr.resume()
     this.child.stdin.on('error', () => this.disconnected())
     this.timers.push(
@@ -135,20 +145,14 @@ class InteractiveSegment {
   }
 
   private async open(): Promise<void> {
-    const { adapter, env, prompt, cwd, sessionId } = this.options
     try {
-      await this.connection.open({
-        prompt,
-        cwd,
-        ...(sessionId ? { sessionId } : {}),
-        ...cliModelOptions(adapter.id, env),
-      })
+      await this.connection.open(this.request)
       if (this.phase !== 'opening' || this.termination) return
       this.phase = 'working'
       this.options.onLiveInput?.(this.connection)
     } catch (error) {
       if (error instanceof WorkNotStartedError) {
-        error.sessionId = sessionId
+        error.sessionId = this.request.sessionId
         this.notStarted = error
       }
       this.terminate({ interrupt: false })
@@ -162,7 +166,7 @@ class InteractiveSegment {
 
   /** 首条消息是否送达还不确定时断开，按输入失败处理；之后的断开由进程退出得出结论。 */
   private disconnected(): void {
-    if (this.phase === 'finished' || this.termination) return
+    if (this.inputClosed() || this.termination) return
     this.inputFailed ||= this.phase === 'opening'
     this.connection.close()
     this.terminate({ interrupt: false })
@@ -173,11 +177,23 @@ class InteractiveSegment {
     this.collector.accept(event)
   }
 
-  private finished(): void {
+  private inputClosed(): boolean {
+    return this.phase === 'draining' || this.phase === 'finished'
+  }
+
+  /** 后台任务何时结束由 CLI 决定，与一次性执行相同：只受总时限约束，仍可停止。 */
+  private drain(): void {
+    this.phase = 'draining'
+    this.options.onLiveInput?.('waiting')
+    if (!this.termination) this.child.stdin.end()
+  }
+
+  private finished(how: 'exit' | 'stop' = 'exit'): void {
     this.phase = 'finished'
     this.options.onLiveInput?.('waiting')
     // 已在终止时保留输入，避免根进程先行退出，使终止端口找不到进程树。
     if (this.termination) return
+    if (how === 'stop') return this.stop({ interrupt: false })
     this.child.stdin.end()
     this.timers.push(
       armTimeout(() => this.stop({ interrupt: false }), this.limits.exitMs),
@@ -218,7 +234,8 @@ class InteractiveSegment {
 
   /** 以工作完成为准：中途退出即使退出码为 0 也不是成功，收尾时被终止也不算失败。 */
   private exitCode(code: number | null): number {
-    return this.phase === 'finished' ? 0 : code || 1
+    if (this.phase === 'finished') return 0
+    return this.phase === 'draining' && code === 0 ? 0 : code || 1
   }
 
   private async closed(code: number | null): Promise<CliRunResult> {

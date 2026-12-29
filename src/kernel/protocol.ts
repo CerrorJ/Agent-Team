@@ -39,7 +39,7 @@ export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.28.0'
+export const KERNEL_VERSION = '0.29.0'
 export const DATA_SCHEMA_VERSION = 20
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */

@@ -1,4 +1,6 @@
+import { ClaudeConnection } from './claude-connection.js'
 import { claudeLiveEvents } from './claude-live-events.js'
+import type { InteractivePlan } from './interactive.js'
 import { promptInputForPlatform } from './types.js'
 import { parseStructuredHumanOutput } from './structured-human-output.js'
 import {
@@ -227,6 +229,23 @@ export class ClaudeAdapter implements CliAdapter {
         ...options,
       })
     return ['--resume', sessionId, ...outputArgs(prompt, promptInput, options)]
+  }
+
+  interactivePlan(): InteractivePlan {
+    return {
+      args: [
+        '--input-format',
+        'stream-json',
+        // 回显收到的消息，作为插话送达的依据。
+        '--replay-user-messages',
+      ],
+      sessionArgs: ({ sessionId, ...options }) =>
+        sessionId
+          ? this.buildResumeArgs('', sessionId, 'stdin', options)
+          : this.buildArgs('', 'stdin', options),
+      connect: (host) =>
+        new ClaudeConnection(host, (line) => this.parseEvents(line)),
+    }
   }
 
   buildCompactPlan(sessionId: string, instructions?: string) {
