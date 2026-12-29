@@ -20,6 +20,7 @@ import {
 } from './types.js'
 import { codexAppServerToolArgs, codexAppToolArgs } from './app-tools.js'
 import { codexToolEnded, codexToolStarted } from './codex-items.js'
+import type { CodexProvider } from './codex-provider.js'
 
 interface CodexEvent {
   type?: unknown
@@ -103,7 +104,11 @@ export class CodexAdapter implements CliAdapter {
   // 桌面受控路径等工具成功结束再停止；独立飞书服务没有策略对象，保持原有时机。
   readonly stopToolConfirmation: 'start' | 'completed'
 
-  constructor(private readonly controlledPolicy?: ControlledCodexPolicy) {
+  constructor(
+    private readonly controlledPolicy?: ControlledCodexPolicy,
+    /** 仅独立飞书服务使用；桌面内核的服务在策略对象里。 */
+    private readonly roleProvider?: CodexProvider,
+  ) {
     this.stopToolConfirmation = controlledPolicy ? 'completed' : 'start'
   }
 
@@ -130,6 +135,7 @@ export class CodexAdapter implements CliAdapter {
 
     const args = [
       ...codexAppToolArgs(),
+      ...(this.roleProvider?.args ?? []),
       'exec',
       '--json',
       '--skip-git-repo-check',
@@ -176,6 +182,7 @@ export class CodexAdapter implements CliAdapter {
 
     const args = [
       ...codexAppToolArgs(),
+      ...(this.roleProvider?.args ?? []),
       'exec',
       'resume',
       '--json',
@@ -214,6 +221,7 @@ export class CodexAdapter implements CliAdapter {
       args: [
         ...(this.controlledPolicy ? withoutCloudApps : []),
         ...(baseUrl ? providerArgs(baseUrl) : []),
+        ...(this.roleProvider?.args ?? []),
         'app-server',
         '--stdio',
       ],
@@ -228,8 +236,13 @@ export class CodexAdapter implements CliAdapter {
     return {
       args: policy
         ? controlledAppServerArgs(policy)
-        : [...codexAppServerToolArgs(), 'app-server', '--stdio'],
-      connect: (host) => new CodexConnection(host),
+        : [
+            ...codexAppServerToolArgs(),
+            ...(this.roleProvider?.args ?? []),
+            'app-server',
+            '--stdio',
+          ],
+      connect: (host) => new CodexConnection(host, this.roleProvider?.id),
     }
   }
 

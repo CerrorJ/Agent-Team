@@ -30,6 +30,28 @@ export const createLiveInput = (adapter: CliAdapter): RunLiveInput =>
       : 'unsupported',
   )
 
+/** 应用层工具（定时任务等）据此知道结果发回哪个群、归谁所有。 */
+export const taskContextEnv = (
+  chatId: string,
+  ownerOpenId: string,
+): Record<string, string> => ({
+  AGENT_TEAM_CHAT_ID: chatId,
+  AGENT_TEAM_OWNER_OPEN_ID: ownerOpenId,
+})
+
+/** Codex 会话绑定创建时的模型服务；角色换成另一个服务后，它明确拒绝续接。 */
+const providerChanged =
+  /Cannot change this thread's model provider|modelProviderNotConfigured/
+
+const explainFailure = (error: unknown): never => {
+  if (error instanceof Error && providerChanged.test(error.message))
+    throw new Error(
+      '这个话题的 Codex 会话属于原来的模型服务，更换服务后不能继续。请先发送 /new，再重新发送任务。',
+      { cause: error },
+    )
+  throw error
+}
+
 export const executeCli = (
   adapter: CliAdapter,
   prompt: string,
@@ -56,5 +78,5 @@ export const executeCli = (
       onEvent(event)
     },
     onLiveInput: (state) => run.liveInput?.change(state),
-  })
+  }).catch(explainFailure)
 }

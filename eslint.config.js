@@ -18,6 +18,7 @@ export default [
       'src/app/run-supplement.ts',
       'src/cli/codex-connection.ts',
       'src/cli/codex-thread.ts',
+      'src/cli/codex-provider.ts',
       'src/cli/codex-app-events.ts',
       'src/cli/codex-items.ts',
       'src/cli/run-collector.ts',

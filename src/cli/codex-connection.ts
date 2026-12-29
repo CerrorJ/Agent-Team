@@ -50,7 +50,10 @@ export class CodexConnection implements InteractiveConnection {
   private errorReported = false
   private ended = false
 
-  constructor(private readonly host: ConnectionHost) {
+  constructor(
+    private readonly host: ConnectionHost,
+    private readonly modelProvider?: string,
+  ) {
     this.rpc = new JsonRpcClient({
       write: (line) => host.write(line),
       notified: (method, params) => this.notified(method, params),
@@ -59,7 +62,11 @@ export class CodexConnection implements InteractiveConnection {
   }
 
   async open(request: OpenRequest): Promise<void> {
-    const { id: threadId, model } = await openCodexThread(this.rpc, request)
+    const { id: threadId, model } = await openCodexThread(this.rpc, {
+      ...request,
+      modelProvider: this.modelProvider,
+    })
+
     this.threadId = threadId
     this.model = model
     try {

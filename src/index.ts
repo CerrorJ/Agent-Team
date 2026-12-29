@@ -78,6 +78,7 @@ import {
   configuredInteractiveClis,
   createLiveInput,
   executeCli,
+  taskContextEnv,
 } from './app/cli-execution.js'
 import { SupplementHistory, supplementActiveRun } from './app/run-supplement.js'
 import { handleSessionCommand } from './app/command-handler.js'
@@ -317,7 +318,7 @@ const handleBotMessage = async (
   if (command && isNew && session.status === 'creating') {
     session = await sessions.transition(session.id, 'idle')
   }
-  const cliAdapter = getCliAdapter(session.cliId)
+  const cliAdapter = getCliAdapter(session.cliId, config.cliEnv)
   const isCompacting = command?.name === 'compact'
   let taskText = pendingClarification
     ? formatClarificationMessage(
@@ -658,8 +659,10 @@ const handleBotMessage = async (
 
   const cliEnv = {
     ...config.cliEnv,
-    AGENT_TEAM_CHAT_ID: msg.chatId,
-    AGENT_TEAM_OWNER_OPEN_ID: collaboration?.ownerOpenId ?? msg.senderOpenId,
+    ...taskContextEnv(
+      msg.chatId,
+      collaboration?.ownerOpenId ?? msg.senderOpenId,
+    ),
   }
 
   // 启动 CLI 前拉取会话管理器中的最新记录，防止并发消息在 /newall 后继续跑旧 CLI 会话

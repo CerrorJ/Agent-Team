@@ -387,6 +387,7 @@ Agent Team 启动，正在建立飞书长连接…
    - **第二优先级**：`config/bots.json` 中为该角色配置的 `cliEnv` 映射环境变量；
    - **第三优先级**：宿主进程环境变量（`.env` 或系统环境中的 `ANTHROPIC_*`、`OPENAI_*`、`CODEX_*`、`MAX_THINKING_TOKENS`、`CODEX_REASONING_EFFORT` 等）；
    - **默认回退**：各 CLI 本地用户级配置（或 CC Switch 切换的服务/官方端点）。
+   - **Codex 的端点与密钥**：只有前两级（角色自己的配置）会生效，宿主环境里的 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 不会改变本机 Codex 的登录方式。端点须支持 Responses 接口，地址通常以 `/v1` 结尾。Codex 会话绑定创建时的服务，在官方服务与自定义端点之间切换后，旧话题需先发送 `/new`；只更换自定义端点的地址不受影响。
 2. **思考 / 推理等级白名单校验**：
    - **Codex**：限制为 `low`、`medium`、`high`，对应启动参数 `-c model_reasoning_effort="..."`；
    - **Claude**：支持预设 `low`（4000）、`medium`（8000）、`high`（16000）、`max` / `ultrathink`（31999）、`off` / `none` / `0`（0），以及 `0` 至 `1000000` 之间的整数 Token 预算，映射至 `MAX_THINKING_TOKENS`；

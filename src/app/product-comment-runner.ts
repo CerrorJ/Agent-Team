@@ -38,7 +38,7 @@ export const runProductDocumentComment = async (options: {
   runtime.activeRuns.set(session.id, run)
 
   try {
-    const adapter = getCliAdapter(session.cliId)
+    const adapter = getCliAdapter(session.cliId, config.cliEnv)
 
     const result = await executeCli(
       adapter,

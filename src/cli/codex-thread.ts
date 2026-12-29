@@ -52,6 +52,10 @@ const fieldsOf = (value: unknown): Record<string, unknown> =>
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
+export interface ThreadRequest extends OpenRequest {
+  modelProvider?: string | undefined
+}
+
 export interface OpenedThread {
   id: string
   /** Codex 实际使用的模型，供进度展示。 */
@@ -61,7 +65,7 @@ export interface OpenedThread {
 /** 完成握手并打开会话。此时模型没有收到任何内容，失败都可以改用 exec。 */
 export const openCodexThread = async (
   rpc: JsonRpcClient,
-  request: OpenRequest,
+  request: ThreadRequest,
 ): Promise<OpenedThread> => {
   try {
     await handshake(rpc)
@@ -109,10 +113,13 @@ const startThread = (rpc: JsonRpcClient, request: OpenRequest) =>
     openTimeoutMs,
   )
 
-/** 续接时必须传 cwd，否则 Codex 沿用旧会话的目录；续接不会写入信任配置。 */
+/**
+ * 续接时必须传 cwd，否则 Codex 沿用旧会话的目录；续接不会写入信任配置。
+ * 模型服务同理：不传时会继续使用旧会话的服务而不报错，与角色当前配置不符。
+ */
 const resumeThread = async (
   rpc: JsonRpcClient,
-  request: OpenRequest,
+  request: ThreadRequest,
   threadId: string,
 ) => {
   const model = request.model ?? (await defaultModel(rpc)).model
@@ -123,6 +130,9 @@ const resumeThread = async (
       threadId,
       cwd: request.cwd,
       excludeTurns: true,
+      ...(request.modelProvider
+        ? { modelProvider: request.modelProvider }
+        : {}),
       ...(model ? { model } : {}),
     },
     openTimeoutMs,

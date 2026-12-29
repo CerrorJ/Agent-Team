@@ -452,7 +452,7 @@ test('飞书服务的角色用命令行挂上应用层工具；app-server 不接
   assert.equal(args[0], '-c')
   assert.match(
     args[1]!,
-    /^mcp_servers\.agent_team=\{command=".+",args=\[.+\]\}$/,
+    /^mcp_servers\.agent_team=\{command=".+",args=\[.+\],env_vars=\[.*AGENT_TEAM_CHAT_ID.*\]\}$/,
   )
   assert.equal(args.length, 4)
 })

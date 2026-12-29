@@ -73,6 +73,15 @@ const writeClaudeMcpConfig = (invocation: {
 // profile 文件可让 command 和 args 按 TOML 类型加载，且仍会叠加用户默认配置。
 const CODEX_MCP_PROFILE = 'agent-team-runtime'
 
+// Codex 启动 MCP 服务时只保留少数系统变量，其余要按名字列出才会转交。
+// 这里只写名字；多个任务共用同一份 profile，值由各自的 Codex 进程提供。
+const codexForwardedVariables = JSON.stringify([
+  'AGENT_TEAM_CHAT_ID',
+  'AGENT_TEAM_OWNER_OPEN_ID',
+  'SCHEDULE_API_PORT',
+  'SCHEDULE_API_TOKEN',
+])
+
 const writeCodexMcpProfile = (invocation: {
   command: string
   args: string[]
@@ -85,6 +94,7 @@ const writeCodexMcpProfile = (invocation: {
     '[mcp_servers.agent_team]',
     `command = ${JSON.stringify(invocation.command)}`,
     `args = ${JSON.stringify(invocation.args)}`,
+    `env_vars = ${codexForwardedVariables}`,
     '',
   ].join('\n')
 
@@ -106,7 +116,7 @@ export const codexAppServerToolArgs = (): string[] => {
   const { command, args } = serverInvocation()
   return [
     '-c',
-    `mcp_servers.agent_team={command=${JSON.stringify(command)},args=${JSON.stringify(args)}}`,
+    `mcp_servers.agent_team={command=${JSON.stringify(command)},args=${JSON.stringify(args)},env_vars=${codexForwardedVariables}}`,
   ]
 }
 
