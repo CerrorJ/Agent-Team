@@ -110,12 +110,14 @@ export const createTaskRun = (input: {
   }
 
   store.addRun(run)
-  store.updateTask({
-    ...task,
-    status: 'in_progress',
-    version: task.version + 1,
-  })
+  store.updateTask(startedTask(task))
   return { id }
+}
+
+/** 清理过的目录会随本次执行重建，不再是已清理状态。 */
+const startedTask = (task: Task): Task => {
+  const { workspaceReleasedAt: _released, ...current } = task
+  return { ...current, status: 'in_progress', version: task.version + 1 }
 }
 
 const originFields = (

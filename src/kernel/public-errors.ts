@@ -111,6 +111,20 @@ const messages: Record<string, string> = {
   HUMAN_REQUEST_INVALID:
     'CLI 提交的人工处理请求不符合要求且未能纠正，可以重新执行',
   STATE_UNCERTAIN: '旧执行状态待确认，禁止自动重跑',
+  MERGE_CONFLICT:
+    '改动与项目当前分支有冲突，项目文件没有变化；请在对话中让执行者先解决冲突，或自行合并执行分支',
+  MERGE_BRANCH_CHANGED: '项目当前分支已切换，请核对后重新合并',
+  MERGE_LOCAL_CHANGES:
+    '项目里未提交的改动会被覆盖，合并没有进行；请先提交或移走这些改动',
+  MERGE_NOT_ACCEPTED: '请先验收通过，再合并改动',
+  MERGE_NOTHING: '这段对话没有可以合并的改动',
+  MERGE_PROJECT_BUSY: '该项目有执行正在排队，请等它开始后再合并',
+  MERGE_SOURCE_MISSING: '执行目录和执行分支都已不在，无法合并',
+  MERGE_UNSUPPORTED: '无法计算合并结果，请确认 Git 为 2.38 或更高版本',
+  GIT_IDENTITY_REQUIRED: '请先为 Git 设置提交用的姓名和邮箱',
+  WORKSPACE_NOT_RELEASABLE: '对话完成或删除、且执行已结束后才能清理工作目录',
+  ATTACHMENT_SIZE_LIMIT: '附件为空或超过 10 MB',
+  ATTACHMENT_NOT_FOUND: '附件已不可用，请重新添加',
   RUN_ACTIVE: '当前执行尚未结束',
   TASK_ARCHIVED: '对话已删除',
   TASK_ARCHIVE_LINKED: '请从所属团队对话删除；执行者试运行由成员页管理',

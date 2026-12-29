@@ -9,6 +9,8 @@ import { runSessionId } from './conversation-resume.js'
 import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
 import { runToolContext } from './run-tools.js'
+import { attachmentContext } from './attachment-store.js'
+import { activityDetail } from './activity-detail.js'
 import { recordLiveCli } from './live-cli.js'
 
 /** 单段执行时限；对账也用它限定可归属后代的创建时间。 */
@@ -21,6 +23,7 @@ export const buildRunCliOptions = (input: {
   controller: AbortController
   segmentId: string
   runtime: Awaited<ReturnType<typeof executionModel>>
+  dataDirectory: string
 }): RunCliOptions => {
   const { store, run, controller, segmentId, runtime } = input
   const runId = run.id
@@ -32,6 +35,7 @@ export const buildRunCliOptions = (input: {
     timeoutMs: segmentTimeoutMs,
     prompt:
       (run.continuation?.prompt ?? conversationPrompt(store, run)) +
+      attachmentContext(input.dataDirectory, run) +
       runToolContext(run) +
       runSkillContext(run),
     ...(sessionId ? { sessionId } : {}),
@@ -107,7 +111,8 @@ const recordActivity = (input: {
         )
         .run(input.event.sessionId, run.id)
 
-    // 只保存归一化类型与工具名称，不持久化工具参数、原始 stderr 或用户内容。
+    // 保存归一化类型、工具名称与一行摘要（命令、文件或查询），让所有者事后能核对做过什么。
+    // 不保存完整工具参数、命令输出、原始 stderr 或文件内容。
     const label =
       total === 500
         ? '日志已达到保留上限'
@@ -115,11 +120,14 @@ const recordActivity = (input: {
           ? input.event.toolName
           : input.event.type
 
+    const detail = total === 500 ? undefined : activityDetail(input.event)
+
     input.store.transaction(() =>
       input.store.event('run.activity', {
         id: run.id,
         version: run.version,
         label,
+        ...(detail ? { detail } : {}),
       }),
     )
   } catch {

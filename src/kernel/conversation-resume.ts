@@ -1,11 +1,13 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import {
+  projectSchema,
   runSchema,
   taskSchema,
   type Run,
   type Task,
 } from './business-contracts.js'
+import { executionBranchExists } from './git-integration.js'
 import { backendKey } from './backend-limits.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
@@ -15,11 +17,12 @@ export type RunResume = NonNullable<Run['resume']>
 export const workspaceOwnerId = (run: Run): string =>
   run.resume?.workspaceRunId ?? run.id
 
+const conversationRoot = (store: WorkspaceStore, task: Task): Task =>
+  task.parentTaskId ? store.get('tasks', task.parentTaskId, taskSchema) : task
+
 /** 一个对话的全部执行：单人对话只有自己；团队协作还包括主理人派给成员的子任务。 */
 const conversationRuns = (store: WorkspaceStore, task: Task): Run[] => {
-  const root = task.parentTaskId
-    ? store.get('tasks', task.parentTaskId, taskSchema)
-    : task
+  const root = conversationRoot(store, task)
 
   const ids = new Set(
     root.collaboration
@@ -48,7 +51,24 @@ export const resumableRun = (
   if (task.dependencyTaskIds?.length) return undefined
   const source = conversationRuns(store, task).at(-1)
   if (!source || source.processState !== 'confirmed_ended') return undefined
+  if (releasedWorkspace(store, task, source)) return source
   return ownsUsableDirectory(store, source) ? source : undefined
+}
+
+/** 目录由所有者清理过、内容还在执行分支上：准备阶段会在原位置重建，会话也能继续。 */
+const releasedWorkspace = (
+  store: WorkspaceStore,
+  task: Task,
+  source: Run,
+): boolean => {
+  if (
+    !conversationRoot(store, task).workspaceReleasedAt ||
+    !source.executionBranch ||
+    existsSync(source.workDirectory)
+  )
+    return false
+  const project = store.get('projects', source.projectId, projectSchema)
+  return executionBranchExists(project.repositoryPath, source.executionBranch)
 }
 
 /** 目录被所有者清理，或数据恢复到了另一处：不能续写，改从基线重新开始。 */

@@ -8,6 +8,8 @@ export interface ControlledCodexPolicy {
   permission: 'read-only' | 'workspace-write'
   providerBaseUrl?: string
   appTools?: TrustedAppTools
+  /** 图片由 CLI 直接送给模型；其他文件由模型按路径读取。 */
+  attachments?: { images: readonly string[] }
 }
 
 /** 登录账号连接的云端应用会直接改动外部账号，不属于项目执行，两种权限都关闭。 */
@@ -21,6 +23,10 @@ const readOnlyArgs = [
   'approval_policy="never"',
   ...(process.platform === 'win32' ? ['-c', 'windows.sandbox="mxc"'] : []),
 ]
+
+/** 用等号连接：该参数可接多个值，分开写会把后面的提示词也当成图片。 */
+const imageArgs = (policy: ControlledCodexPolicy): string[] =>
+  (policy.attachments?.images ?? []).map((path) => `--image=${path}`)
 
 /** 可写角色与 Agent-Team 一致：不用沙箱，可运行命令和联网，并沿用本机 Codex 配置。 */
 export const controlledCodexArgs = (input: {
@@ -40,6 +46,7 @@ export const controlledCodexArgs = (input: {
     args.push(...codexTrustedToolArgs(input.policy.appTools))
   args.push('exec')
   if (input.sessionId) args.push('resume')
+  args.push(...imageArgs(input.policy))
   args.push('--json', '--skip-git-repo-check')
   args.push(
     ...(writable

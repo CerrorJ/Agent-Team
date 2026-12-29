@@ -256,6 +256,7 @@ export class WorkspaceStore {
   activity(runId?: string): {
     runId: string
     label: string
+    detail?: string
     occurredAt: string
     sequence: number
   }[] {
@@ -271,10 +272,15 @@ export class WorkspaceStore {
       .all(...(runId ? [runId] : []))
       .reverse()
       .map((row) => {
-        const data = JSON.parse(String(row.data)) as { label: string }
+        const data = JSON.parse(String(row.data)) as {
+          label: string
+          detail?: string
+        }
+
         return {
           runId: String(row.runId),
           label: data.label,
+          ...(data.detail ? { detail: data.detail } : {}),
           occurredAt: String(row.occurredAt),
           sequence: Number(row.sequence),
         }

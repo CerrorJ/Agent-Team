@@ -117,6 +117,12 @@ const toolDetail = (name: string, input: unknown): string | undefined => {
   return undefined
 }
 
+/** 说明由模型自拟，可能与实际命令不符，因此另外带上原文。 */
+const shellCommand = (name: string, input: unknown): { command?: string } =>
+  name === 'Bash' && isRecord(input) && typeof input.command === 'string'
+    ? { command: input.command }
+    : {}
+
 const messageBlocks = (message: unknown): ClaudeContentBlock[] => {
   if (!isRecord(message) || !Array.isArray(message.content)) return []
   return message.content.filter(isRecord)
@@ -329,6 +335,7 @@ export class ClaudeAdapter implements CliAdapter {
               toolName: block.name,
               label: TOOL_LABELS[block.name] ?? `调用 ${block.name}`,
               ...(detail ? { detail } : {}),
+              ...shellCommand(block.name, block.input),
             },
           ]
 

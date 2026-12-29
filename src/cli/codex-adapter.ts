@@ -92,6 +92,7 @@ const toolInfo = (
       toolName: string
       label: string
       detail?: string
+      command?: string
     }
   | undefined => {
   if (item.type === 'command_execution') {
@@ -100,6 +101,7 @@ const toolInfo = (
       toolName: 'Bash',
       label: '运行命令',
       ...(detail ? { detail } : {}),
+      ...(typeof item.command === 'string' ? { command: item.command } : {}),
     }
   }
   if (item.type === 'file_change') {

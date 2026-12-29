@@ -4,8 +4,6 @@ import {
   type CatalogCommand,
 } from './catalog-commands.js'
 import { prepareRunCommand, type RunCommand } from './run-commands.js'
-import { prepareRunReconcile } from './run-reconcile.js'
-import { prepareProjectDirectory } from './project-directory.js'
 import type { KernelHealth } from './health-contracts.js'
 import { acceptDelivery } from './acceptance-command.js'
 import { LocalScheduler } from './local-scheduler.js'
@@ -31,9 +29,9 @@ import { SkillRuntime } from './skill-runtime.js'
 import type { SkillDiscovery } from './skill-discovery.js'
 import type { SkillFetch } from './skill-download.js'
 import { reconcileDefaultProject } from './default-project.js'
-import { updateTaskRunInput } from './task-run-input.js'
-import { archiveTask } from './task-archive.js'
-import { requestCompaction } from './context-compaction.js'
+import { isRecordCommand, prepareRecordCommand } from './record-commands.js'
+import { removeUnusedAttachments, stageAttachment } from './attachment-store.js'
+import type { Attachment, AttachmentAddInput } from './attachment-contracts.js'
 import { nativeCliSessions, type CliSessionPort } from './cli-session-port.js'
 import { listHistorySessions } from './history-sessions.js'
 import type {
@@ -82,6 +80,7 @@ export class WorkspaceService {
     if (this.active) return
     const { options } = this
     reconcileDefaultProject(options.store, options.dataDirectory)
+    removeUnusedAttachments(options.store, options.dataDirectory)
     this.scheduler ??= new LocalScheduler({
       ...options,
       schedulesHeld: () => this.restorePrepared,
@@ -151,6 +150,12 @@ export class WorkspaceService {
     return listHistorySessions({ store, sessions, query })
   }
 
+  /** 附件先于消息保存，命令只引用编号；未发送的会在之后启动时清理。 */
+  addAttachment(input: AttachmentAddInput): Attachment {
+    this.assertWritable()
+    return stageAttachment(this.options.dataDirectory, input)
+  }
+
   /** 查询公开技能目录会访问外网，静默或退出期间不受理；结果不写入工作台。 */
   skillDiscovery(): SkillDiscovery {
     this.assertWritable()
@@ -210,7 +215,7 @@ export class WorkspaceService {
     if (command.type === 'feishu.save')
       return () => new FeishuStore(store).save(command)
     if (isRecordCommand(command))
-      return prepareRecordCommand(store, command, actor)
+      return prepareRecordCommand({ store, command, actor, dataDirectory })
     if (isProductCommand(command))
       return () => saveProductObject({ store, command })
     if (isBuiltinRoleCommand(command)) return prepareBuiltinRole(store, command)
@@ -255,44 +260,3 @@ const startsExecution = (command: BusinessCommand): boolean =>
     'schedule.run',
     'task.compact',
   ].includes(command.type)
-
-/** 只修正已有记录、不产生新执行的命令。 */
-type RecordCommand = Extract<
-  BusinessCommand,
-  {
-    type:
-      | 'task.archive'
-      | 'task.updateRunInput'
-      | 'task.compact'
-      | 'run.reconcile'
-      | 'project.confirmDirectory'
-  }
->
-
-const isRecordCommand = (command: BusinessCommand): command is RecordCommand =>
-  [
-    'task.archive',
-    'task.updateRunInput',
-    'task.compact',
-    'run.reconcile',
-    'project.confirmDirectory',
-  ].includes(command.type)
-
-const prepareRecordCommand = (
-  store: WorkspaceStore,
-  command: RecordCommand,
-  actor: HumanActor,
-): (() => { id: string }) => {
-  switch (command.type) {
-    case 'task.archive':
-      return () => archiveTask(store, command)
-    case 'task.updateRunInput':
-      return () => updateTaskRunInput(store, command)
-    case 'task.compact':
-      return () => requestCompaction(store, command)
-    case 'run.reconcile':
-      return prepareRunReconcile({ store, command, actor })
-    case 'project.confirmDirectory':
-      return prepareProjectDirectory({ store, command })
-  }
-}

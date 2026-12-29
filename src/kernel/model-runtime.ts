@@ -13,6 +13,10 @@ import {
 export const executionModel = async (
   run: Run,
   credentials?: CredentialResolver,
+  attachments: { directories: string[]; images: string[] } = {
+    directories: [],
+    images: [],
+  },
 ): Promise<{
   adapter: CliAdapter
   env: Record<string, string>
@@ -21,7 +25,7 @@ export const executionModel = async (
   const role = run.roleSnapshot
   const profile = role.modelProfileSnapshot
   const custom = await resolveProvider({ profile, cli: role.cli, credentials })
-  const policy = runToolPolicy(run)
+  const policy = { ...runToolPolicy(run), attachments }
 
   const adapter =
     role.cli === 'claude'

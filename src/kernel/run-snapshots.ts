@@ -12,6 +12,7 @@ export const captureBusinessConfiguration = (
   ...captureTaskEngine(store, task),
   goalSnapshot: task.goal,
   ...(task.supplements?.length ? { supplementSnapshot: task.supplements } : {}),
+  ...(task.attachments?.length ? { attachmentSnapshot: task.attachments } : {}),
   acceptanceSnapshot: task.acceptanceCriteria,
   projectContextSnapshot: captureProjectContext(store, task.projectId),
   requirementSnapshot: task.requirementRef

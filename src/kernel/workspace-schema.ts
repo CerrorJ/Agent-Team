@@ -107,6 +107,8 @@ const migrations: readonly SchemaMigration[] = [
   // v18 推理强度不再限于固定清单；旧内核会拒绝 CLI 新公布的档位。
   contractGate(18),
   { version: 19, apply: initializeFeishuTopicSchema },
+  // v20 扩展任务、Run 与活动 JSON（附件、合并结果、目录清理、命令摘要）。
+  contractGate(20),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

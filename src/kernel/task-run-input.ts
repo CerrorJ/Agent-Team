@@ -9,6 +9,7 @@ import {
   taskSupplementLimit,
   type TaskUpdateRunInput,
 } from './task-run-input-contracts.js'
+import type { Attachment } from './attachment-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { assertDirectlyExecutable } from './execution-eligibility.js'
 import { assertTaskNotArchived } from './task-archive.js'
@@ -17,6 +18,7 @@ import { assertTaskNotArchived } from './task-archive.js'
 export const updateTaskRunInput = (
   store: WorkspaceStore,
   command: TaskUpdateRunInput,
+  attachments: Attachment[] = [],
 ) => {
   const task = store.get('tasks', command.taskId, taskSchema)
   assertTaskNotArchived(task)
@@ -38,7 +40,12 @@ export const updateTaskRunInput = (
         ? {
             supplements: [
               ...(task.supplements ?? []),
-              { ...newSupplement, createdAt: new Date().toISOString() },
+              {
+                id: newSupplement.id,
+                text: newSupplement.text,
+                createdAt: new Date().toISOString(),
+                ...(attachments.length ? { attachments } : {}),
+              },
             ],
           }
         : {}),
