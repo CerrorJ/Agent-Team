@@ -3,6 +3,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { finishedConversation, writes } from './helpers/conversation-fixture.js'
+import {
+  answers,
+  collaboration,
+  dispatchTo,
+} from './helpers/team-collaboration.js'
 
 test('验收后合并到当前分支，再次合并不会产生新提交', async () => {
   const f = await finishedConversation([writes('a.txt')])
@@ -100,6 +105,48 @@ test('合并后继续对话，只需再合并新增的改动', async () => {
       (await f.task()).integration?.deliveryId,
       (await f.delivery()).id,
     )
+  } finally {
+    await f.cleanup()
+  }
+})
+
+test('团队对话完成后无需人工验收即可整体合并，成员的部分不能单独合并', async () => {
+  const f = await collaboration([
+    dispatchTo('dev'),
+    writes('login.txt'),
+    dispatchTo('dev', { objective: '补充说明' }),
+    writes('guide.txt'),
+    answers('登录页和说明都已完成'),
+  ])
+
+  const repository = join(f.directory, 'repository')
+
+  const merge = async (taskId: string) => {
+    const state = await f.snapshot()
+    return f.command({
+      type: 'delivery.merge',
+      deliveryId: state.deliveries
+        .filter((item) => item.taskId === taskId)
+        .at(-1)!.id,
+      expectedTaskVersion: state.tasks.find((item) => item.id === taskId)!
+        .version,
+      branch: 'main',
+    })
+  }
+
+  try {
+    await f.ended(await f.start())
+    assert.equal((await f.task()).status, 'done')
+    assert.equal((await f.snapshot()).acceptances.length, 0)
+
+    const [member] = await f.children()
+    await assert.rejects(merge(member!.id), /MERGE_NOTHING/)
+    assert.ok(!existsSync(join(repository, 'login.txt')))
+
+    await merge(f.taskId)
+    for (const file of ['login.txt', 'guide.txt'])
+      assert.equal(readFileSync(join(repository, file), 'utf8'), `${file}\n`)
+    assert.equal((await f.task()).integration?.branch, 'main')
   } finally {
     await f.cleanup()
   }

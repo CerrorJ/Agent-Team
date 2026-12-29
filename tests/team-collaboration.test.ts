@@ -3,125 +3,16 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import type { RunCliOptions } from '../src/cli/runner.js'
-import type { CliRunResult } from '../src/cli/types.js'
-import type { TeamDispatch } from '../src/domain/team-dispatch.js'
-import type { BusinessCommand } from '../src/kernel/business-contracts.js'
-import { localKernelFixture } from './helpers/local-kernel-fixture.js'
 import { until } from './helpers/scheduler-fixture.js'
+import {
+  answers,
+  collaboration,
+  dispatchTo,
+  type Step,
+} from './helpers/team-collaboration.js'
 import { ProviderCliError } from '../src/cli/runner.js'
 import type { ProviderFailure } from '../src/core/provider-error.js'
 import { backendLimits } from '../src/kernel/backend-limits.js'
-
-type Step = (options: RunCliOptions) => CliRunResult | Promise<CliRunResult>
-type RoleOverrides = Partial<Extract<BusinessCommand, { type: 'role.save' }>>
-
-const collaboration = async (
-  steps: Step[],
-  options: { maxRounds?: number; members?: RoleOverrides[] } = {},
-) => {
-  const calls: RunCliOptions[] = []
-
-  const base = await localKernelFixture(async (input) => {
-    calls.push(input)
-    const step = steps[calls.length - 1]
-    if (!step) throw new Error('测试没有安排这次执行')
-    return step(input)
-  })
-
-  const save = (overrides: RoleOverrides) =>
-    base.command({
-      type: 'role.save',
-      expectedVersion: 0,
-      name: '主理人',
-      responsibility: '拆解与汇总',
-      cli: 'codex',
-      model: '',
-      permission: 'workspace-write',
-      ...overrides,
-    })
-
-  const leadId = await save({ slug: 'lead' })
-  const memberIds: string[] = []
-  for (const member of options.members ?? [{ name: '开发者', slug: 'dev' }])
-    memberIds.push(await save(member))
-
-  const teamId = await base.command({
-    type: 'team.save',
-    expectedVersion: 0,
-    name: '产品小组',
-    roleIds: [leadId, ...memberIds],
-    coordinatorRoleId: leadId,
-  })
-
-  const taskId = await base.command({
-    type: 'team.createTask',
-    projectId: base.projectId,
-    teamId,
-    expectedTeamVersion: 1,
-    title: '完成登录页',
-    goal: '做一个登录页',
-    acceptanceCriteria: '可以登录',
-    guidance: '先实现再复核',
-    ...(options.maxRounds ? { maxRounds: options.maxRounds } : {}),
-  })
-
-  const task = async (id = taskId) =>
-    (await base.snapshot()).tasks.find((item) => item.id === id)!
-
-  const start = async () =>
-    base.command({
-      type: 'run.start',
-      taskId,
-      expectedVersion: (await task()).version,
-    })
-
-  const run = async (id: string) =>
-    (await base.snapshot()).runs.find((item) => item.id === id)!
-
-  const ended = async (id: string) => {
-    await until(async () => (await run(id)).endedAt !== null)
-    return run(id)
-  }
-
-  const children = async () =>
-    (await base.snapshot()).tasks.filter((item) => item.parentTaskId === taskId)
-
-  return {
-    ...base,
-    calls,
-    taskId,
-    memberIds,
-    task,
-    start,
-    run,
-    ended,
-    children,
-  }
-}
-
-const dispatchTo =
-  (target: string, overrides: Partial<TeamDispatch> = {}): Step =>
-  () => ({
-    answer: '',
-    sessionId: 'lead-session',
-    toolCalls: [
-      {
-        toolUseId: randomUUID(),
-        toolName: 'mcp__agent_team__dispatch_task',
-        input: {
-          target,
-          objective: '实现登录页',
-          instruction: '写出 login.txt',
-          ...overrides,
-        },
-      },
-    ],
-  })
-
-const answers =
-  (answer: string, sessionId = 'lead-session'): Step =>
-  () => ({ answer, sessionId })
 
 const quotaExceeded: Step = () => {
   throw new ProviderCliError({
