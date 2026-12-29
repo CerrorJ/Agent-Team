@@ -75,7 +75,6 @@ import {
   scheduleApprovalContinuation,
 } from './app/card-action-handler.js'
 import {
-  configuredInteractiveClis,
   createLiveInput,
   executeCli,
   taskContextEnv,
@@ -195,9 +194,6 @@ const scheduler = new Scheduler({
   defaultProductDeliveryMode: agentTeamConfig.defaultProductDeliveryMode,
 })
 
-// 写错时在启动阶段就报错，不等到第一条任务。
-const interactiveClis = configuredInteractiveClis()
-
 console.log('Agent Team 启动，正在建立飞书长连接…')
 console.log(
   `[配置] 已注册 ${botConfigs.length} 个 bot，Team Leader=${teamRegistry.leaderBotId}，已恢复 ${sessions.size} 个会话`,
@@ -205,8 +201,6 @@ console.log(
 for (const adapter of listCliAdapters()) {
   console.log(`[CLI] id=${adapter.id} command=${adapter.command}`)
 }
-if (interactiveClis.length > 0)
-  console.log(`[CLI] 双向执行已打开：${interactiveClis.join('、')}`)
 for (const config of botConfigs) {
   console.log(
     `[Bot ${config.id.toUpperCase()}] default_cli=${config.defaultCliId} workspace=${config.workspaceDir}`,
