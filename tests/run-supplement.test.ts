@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, test } from 'node:test'
+import { afterEach, beforeEach, mock, test } from 'node:test'
 import {
   configuredInteractiveClis,
   createLiveInput,
@@ -24,6 +24,9 @@ import {
   type ServerScript,
 } from './helpers/fake-app-server.js'
 import { approvalInput, withDirectory } from './helpers/fake-codex.js'
+
+// 测试进程用标准输出向 node:test 汇报；机器繁忙时，混入的日志会让汇报无法解析。
+mock.method(console, 'log', () => undefined)
 
 const saved = process.env.CLI_INTERACTIVE
 beforeEach(() => void (process.env.CLI_INTERACTIVE = 'codex'))
