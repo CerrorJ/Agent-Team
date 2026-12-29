@@ -7,6 +7,8 @@ import { assertEngineModel, taskCli } from './task-engine.js'
 import type { EngineModel } from './task-engine-contracts.js'
 import {
   taskSupplementLimit,
+  type SupplementDelivery,
+  type SupplementInput,
   type TaskUpdateRunInput,
 } from './task-run-input-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -48,6 +50,40 @@ export const updateTaskRunInput = (
   )
 
   return { id: task.id }
+}
+
+/** 执行中插话与普通消息存在同一处；同一条消息重复提交直接返回，不再次写入。 */
+export const addSupplement = (
+  store: WorkspaceStore,
+  task: Task,
+  message: SupplementInput,
+  delivery: () => SupplementDelivery,
+): void => {
+  assertTaskNotArchived(task)
+  if (hasSavedSupplement(task, message)) return
+  assertDirectlyExecutable(task)
+  assertSupplementCapacity(task)
+  store.updateTask(
+    {
+      ...task,
+      version: task.version + 1,
+      status: reopens(task, message) ? 'ready' : task.status,
+      supplements: [
+        ...(task.supplements ?? []),
+        {
+          ...message,
+          createdAt: new Date().toISOString(),
+          delivery: delivery(),
+        },
+      ],
+    },
+    'task.run_input_changed',
+  )
+}
+
+const assertSupplementCapacity = (task: Task): void => {
+  if ((task.supplements?.length ?? 0) >= taskSupplementLimit)
+    throw new Error('TASK_SUPPLEMENT_LIMIT')
 }
 
 /** 新消息就是要求接着做：待验收和已完成的对话都回到可执行，不必先走一次退回。 */
@@ -103,8 +139,7 @@ const assertTaskInputEditable = (
 
   if (!command.supplement && command.model === undefined)
     throw new Error('VALIDATION_FAILED')
-  if (command.supplement && task.supplements?.length === taskSupplementLimit)
-    throw new Error('TASK_SUPPLEMENT_LIMIT')
+  if (command.supplement) assertSupplementCapacity(task)
 }
 
 /** 已完成的对话仍可继续发消息；编排子任务的结论已被下游引用，不能单独重开。 */

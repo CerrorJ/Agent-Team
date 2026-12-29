@@ -1,0 +1,146 @@
+import { WorkNotStartedError, type OpenRequest } from './interactive.js'
+import {
+  isRecord,
+  RpcRejectedError,
+  type JsonRpcClient,
+} from './json-rpc-client.js'
+import type { CliModelOptions } from './model-options.js'
+
+/** 握手很快；打开会话要启动用户配置的 MCP 服务，慢的机器需要更久。 */
+const handshakeTimeoutMs = 20_000
+const openTimeoutMs = 60_000
+
+/** 已对照该版本导出的协议核实；更早的版本可能缺少中途插话的回显。 */
+const oldestVersion = [0, 172, 0] as const
+
+/** 与 exec 的 --dangerously-bypass-approvals-and-sandbox 相同。 */
+const fullAccess = {
+  approvalPolicy: 'never',
+  sandbox: 'danger-full-access',
+} as const
+
+/** 用不到且体积大的通知；命令输出和差异会反复重发全文。 */
+const unusedNotifications = [
+  'command/exec/outputDelta',
+  'item/commandExecution/outputDelta',
+  'item/commandExecution/terminalInteraction',
+  'item/fileChange/outputDelta',
+  'item/fileChange/patchUpdated',
+  'item/mcpToolCall/progress',
+  'item/plan/delta',
+  'item/reasoning/summaryPartAdded',
+  'item/reasoning/summaryTextDelta',
+  'item/reasoning/textDelta',
+  'mcpServer/startupStatus/updated',
+  'thread/status/changed',
+  'turn/diff/updated',
+  'turn/plan/updated',
+]
+
+/** userAgent 以 `<客户端名>/<CLI 版本>` 开头。 */
+export const isSupportedCodex = (userAgent: unknown): boolean => {
+  const match = /^[^/\s]+\/(\d+)\.(\d+)\.(\d+)/.exec(String(userAgent))
+  if (!match) return false
+  const version = match.slice(1).map(Number)
+  const index = version.findIndex((part, i) => part !== oldestVersion[i])
+  return index < 0 || version[index]! > oldestVersion[index]!
+}
+
+const fieldsOf = (value: unknown): Record<string, unknown> =>
+  isRecord(value) ? value : {}
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value ? value : undefined
+
+/** 完成握手并打开会话，返回会话标识。此时模型没有收到任何内容，失败都可以改用 exec。 */
+export const openCodexThread = async (
+  rpc: JsonRpcClient,
+  request: OpenRequest,
+): Promise<string> => {
+  try {
+    await handshake(rpc)
+
+    const opened = fieldsOf(
+      request.sessionId
+        ? await resumeThread(rpc, request, request.sessionId)
+        : await startThread(rpc, request),
+    )
+
+    const id = text(fieldsOf(opened.thread).id)
+    if (!id) throw new WorkNotStartedError('protocol_mismatch')
+    return id
+  } catch (error) {
+    if (error instanceof WorkNotStartedError) throw error
+    throw new WorkNotStartedError(
+      error instanceof RpcRejectedError ? 'open_rejected' : 'open_unanswered',
+    )
+  }
+}
+
+const handshake = async (rpc: JsonRpcClient): Promise<void> => {
+  const response = await rpc.request(
+    'initialize',
+    {
+      clientInfo: { name: 'agent_team', title: 'Agent Team', version: '0.1.0' },
+      capabilities: { optOutNotificationMethods: unusedNotifications },
+    },
+    handshakeTimeoutMs,
+  )
+
+  if (!isSupportedCodex(fieldsOf(response).userAgent))
+    throw new WorkNotStartedError('unsupported_version')
+  rpc.notify('initialized')
+}
+
+/**
+ * 不传 cwd，由进程的当前目录决定。实测在 Git 目录里传入 cwd 且使用完全访问时，
+ * Codex 会把该目录作为受信任项目写进用户的 config.toml。
+ */
+const startThread = (rpc: JsonRpcClient, request: OpenRequest) =>
+  rpc.request(
+    'thread/start',
+    { ...fullAccess, ...(request.model ? { model: request.model } : {}) },
+    openTimeoutMs,
+  )
+
+/** 续接时必须传 cwd，否则 Codex 沿用旧会话的目录；续接不会写入信任配置。 */
+const resumeThread = async (
+  rpc: JsonRpcClient,
+  request: OpenRequest,
+  threadId: string,
+) => {
+  const model = request.model ?? (await defaultModel(rpc)).model
+  return rpc.request(
+    'thread/resume',
+    {
+      ...fullAccess,
+      threadId,
+      cwd: request.cwd,
+      excludeTurns: true,
+      ...(model ? { model } : {}),
+    },
+    openTimeoutMs,
+  )
+}
+
+/**
+ * 没有指定模型表示使用 CLI 的默认值。app-server 续接时会沿用旧会话的模型，
+ * 而 exec 使用当前默认值；这里取出默认值明确传入，使两种方式一致。
+ */
+const defaultModel = async (rpc: JsonRpcClient): Promise<CliModelOptions> => {
+  const read = await rpc.request('config/read', {}, handshakeTimeoutMs)
+  const configured = text(fieldsOf(fieldsOf(read).config).model)
+  if (configured) return { model: configured }
+
+  const listed = fieldsOf(
+    await rpc.request(
+      'model/list',
+      { limit: 64, includeHidden: false },
+      handshakeTimeoutMs,
+    ),
+  )
+
+  const models = Array.isArray(listed.data) ? listed.data.filter(isRecord) : []
+  const model = text(models.find((item) => item.isDefault === true)?.model)
+  return model ? { model } : {}
+}

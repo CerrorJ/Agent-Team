@@ -48,6 +48,7 @@ const capabilities = [
   'default-workspace',
   'run-usage',
   'feishu-dispatch',
+  'run-steer',
 ] as const
 
 export const createHandshake = (sourceCommit: string): KernelHandshake => {

@@ -2,49 +2,18 @@ import { spawnCli } from './spawn-cli.js'
 import { cliEnvironment } from './execution-environment.js'
 import type { ChildProcess } from 'node:child_process'
 import { terminateCli, type ProcessStopReport } from './process-stop.js'
-import { armTimeout, envTimeoutMs } from './timeout.js'
+import { armTimeout } from './timeout.js'
 import { promptInputForPlatform } from './types.js'
 import { readBoundedLines } from './bounded-lines.js'
 import { writeCliInput } from './input-stream.js'
-import {
-  createStopToolGate,
-  HUMAN_REQUEST_INCOMPLETE,
-} from './stop-tool-gate.js'
-import type {
-  CliAdapter,
-  CliEvent,
-  CliRunResult,
-  CliToolCall,
-} from './types.js'
-import { setTimeout as delay } from 'node:timers/promises'
-import {
-  classifyProviderError,
-  extractProviderErrorDetails,
-  getProviderErrorPolicy,
-  providerFailureLabel,
-  type ProviderFailure,
-} from '../core/provider-error.js'
-import {
-  backendEndpoint,
-  sessionLimitTracker,
-} from '../core/session-limit-tracker.js'
+import { cliModelOptions } from './model-options.js'
+import type { LiveInputState } from './interactive.js'
+import { createStopToolGate } from './stop-tool-gate.js'
+import { runWithProviderRetry, totalTimeoutMs } from './provider-attempts.js'
+import { RunCollector } from './run-collector.js'
+import type { CliAdapter, CliEvent, CliRunResult } from './types.js'
 
-const DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000
-
-// CLI 收尾时可能再包一层通用 429/执行失败，不能覆盖更具体的余额或额度原因。
-const failurePriority = (failure: ProviderFailure): number => {
-  if (failure.type === 'unknown') return 0
-  const specific = !['rate_limit', 'service_unavailable'].includes(failure.type)
-  return (specific ? 4 : 1) + (failure.code ? 1 : 0)
-}
-
-// 只返回调用标识与入参，去掉事件上的其他字段
-const toToolCalls = (calls: Map<string, CliToolCall>): CliToolCall[] =>
-  [...calls.values()].map((call) => ({
-    toolUseId: call.toolUseId,
-    toolName: call.toolName,
-    input: call.input,
-  }))
+export { ProviderCliError } from './provider-attempts.js'
 
 export interface RunCliOptions {
   environment?: 'inherit' | 'isolated'
@@ -64,81 +33,13 @@ export interface RunCliOptions {
   env?: Record<string, string>
   // 调用方按需订阅
   onEvent?: (event: CliEvent) => void
-}
-
-export class ProviderCliError extends Error {
-  constructor(
-    readonly failure: ProviderFailure,
-    readonly sessionId?: string,
-    readonly performedWork = false,
-  ) {
-    super(failure.message)
-    this.name = 'ProviderCliError'
-  }
+  /** 双向执行可以接收中途消息时给出入口；一次性执行报告 unsupported。 */
+  onLiveInput?: (state: LiveInputState) => void
 }
 
 // 所有执行入口共用分类/冷却；只有未执行工具或产生结果的轮次可以自动重试。
-export const runCli = async (options: RunCliOptions): Promise<CliRunResult> => {
-  options.signal?.throwIfAborted()
-  const policy = getProviderErrorPolicy()
-
-  const unavailable = sessionLimitTracker.getLimitInfo(
-    options.adapter.id,
-    options.env,
-  )
-
-  if (unavailable.failure)
-    throw new ProviderCliError(unavailable.failure, options.sessionId)
-
-  const deadline =
-    Date.now() +
-    (options.timeoutMs ?? envTimeoutMs(options.adapter) ?? DEFAULT_TIMEOUT_MS)
-
-  let sessionId = options.sessionId
-  for (let attempt = 0; ; attempt += 1) {
-    options.signal?.throwIfAborted()
-    const remaining = deadline - Date.now()
-    if (remaining <= 0)
-      throw new Error(`${options.adapter.displayName} 执行超时`)
-    try {
-      return await runCliOnce({
-        ...options,
-        ...(sessionId ? { sessionId } : {}),
-        timeoutMs: remaining,
-      })
-    } catch (error) {
-      if (!(error instanceof ProviderCliError) || options.signal?.aborted)
-        throw error
-      sessionId = error.sessionId ?? sessionId
-
-      const retryDelay =
-        error.failure.retryAfterMs ?? policy.baseDelayMs * 2 ** attempt
-
-      if (
-        !error.performedWork &&
-        error.failure.retryable &&
-        attempt < policy.maxRetries &&
-        retryDelay <= policy.maxRetryDelayMs &&
-        Date.now() + retryDelay < deadline
-      ) {
-        options.onEvent?.({
-          type: 'retry',
-          attempt: attempt + 1,
-          delayMs: retryDelay,
-          reason: providerFailureLabel(error.failure.type),
-        })
-        await delay(retryDelay, undefined, { signal: options.signal })
-        continue
-      }
-      sessionLimitTracker.markFailure(
-        options.adapter.id,
-        options.env,
-        error.failure,
-      )
-      throw error
-    }
-  }
-}
+export const runCli = (options: RunCliOptions): Promise<CliRunResult> =>
+  runWithProviderRetry(options, runCliOnce)
 
 // Runner 只读取适配器翻译后的 CliEvent，不再关心供应商的原生字段。
 const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
@@ -148,7 +49,6 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     cwd,
     sessionId,
     signal,
-    timeoutMs = envTimeoutMs(adapter) ?? DEFAULT_TIMEOUT_MS,
     stopToolNames = [],
     env,
     onEvent,
@@ -158,29 +58,7 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
   const promptInput = promptInputForPlatform(process.platform)
   const useStdin = promptInput === 'stdin'
 
-  const model =
-    adapter.id === 'claude'
-      ? (env?.ANTHROPIC_MODEL ?? process.env.ANTHROPIC_MODEL)
-      : (env?.OPENAI_MODEL ??
-        env?.CODEX_MODEL ??
-        process.env.OPENAI_MODEL ??
-        process.env.CODEX_MODEL)
-
-  const reasoningEffort =
-    adapter.id === 'codex'
-      ? (env?.CODEX_REASONING_EFFORT ??
-        env?.OPENAI_REASONING_EFFORT ??
-        process.env.CODEX_REASONING_EFFORT ??
-        process.env.OPENAI_REASONING_EFFORT)
-      : (env?.CLAUDE_REASONING_EFFORT ?? process.env.CLAUDE_REASONING_EFFORT)
-
-  const cliOptions =
-    model || reasoningEffort
-      ? {
-          ...(model ? { model } : {}),
-          ...(reasoningEffort ? { reasoningEffort } : {}),
-        }
-      : undefined
+  const cliOptions = cliModelOptions(adapter.id, env)
 
   const args = sessionId
     ? adapter.buildResumeArgs(prompt, sessionId, promptInput, cliOptions)
@@ -247,17 +125,14 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     // 开始回调（例如持久化PID失败）可能已经取消；AbortSignal不会重放过去的事件。
     if (signal?.aborted) terminate()
     let outputOverflow = false
-    //记住最近一次出现的会话标识
-    let observedSessionId = sessionId
-    let observedAnswer: string | undefined
-    let observedStats: CliRunResult['stats']
 
-    const observedToolCalls = new Map<string, CliToolCall>()
-    const rejectedToolCalls = new Map<string, CliToolCall>()
+    const collector = new RunCollector({
+      adapter,
+      gate: stopGate,
+      env,
+      sessionId,
+    })
 
-    let finalResult: CliRunResult | undefined
-    let resultError: ProviderCliError | undefined
-    let performedWork = false
     let stderr = ''
     let settled = false
     let timedOut = false
@@ -265,7 +140,7 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     const timer = armTimeout(() => {
       timedOut = true
       terminate()
-    }, timeoutMs)
+    }, totalTimeoutMs(options))
 
     const finish = () => {
       clearTimeout(timer)
@@ -281,76 +156,9 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     }
 
     const onLine = (line: string) => {
-      // 遍历适配器翻译后的事件，先进入onEvent，再进入 Runner 原有会话，错误，最终结果
       for (const event of adapter.parseEvents(line)) {
         onEvent?.(event)
-        if ('sessionId' in event && event.sessionId) {
-          observedSessionId = event.sessionId
-        }
-        if (event.type === 'error') {
-          const failure = classifyProviderError(
-            { ...event.details, message: event.message },
-            backendEndpoint(adapter.id, env),
-          )
-
-          if (
-            !resultError ||
-            failurePriority(failure) >= failurePriority(resultError.failure)
-          ) {
-            resultError = new ProviderCliError(
-              failure,
-              observedSessionId,
-              performedWork,
-            )
-          }
-          continue
-        }
-        if (
-          event.type === 'tool_start' ||
-          event.type === 'tool_call' ||
-          event.type === 'result'
-        ) {
-          performedWork = true
-        }
-        // 应用层工具调用按 toolUseId 去重收集；调用失败时在 tool_end 移入 rejected，
-        // 成功与被拒的调用分别随结果返回（见下方 finalResult.toolCalls）
-        if (event.type === 'tool_call') {
-          observedToolCalls.set(event.toolUseId, event)
-          stopGate.started(event)
-          continue
-        }
-        if (event.type === 'tool_end') stopGate.ended(event)
-        if (event.type === 'tool_end' && event.failed) {
-          const rejected = observedToolCalls.get(event.toolUseId)
-          if (rejected) {
-            observedToolCalls.delete(event.toolUseId)
-            rejectedToolCalls.set(event.toolUseId, rejected)
-          }
-          continue
-        }
-        if (event.type === 'stats') {
-          observedStats = event.stats
-          if (finalResult && !finalResult.stats) {
-            finalResult.stats = event.stats
-          }
-          continue
-        }
-        if (event.type === 'result') {
-          // CLI 自己已从临时网络/限流错误恢复，后续成功结果不应被旧错误覆盖。
-          if (resultError?.failure.retryable) resultError = undefined
-          if (event.answer) observedAnswer = event.answer
-          if (event.stats) observedStats = event.stats
-          if (!observedAnswer) continue
-          const resultSessionId = event.sessionId ?? observedSessionId
-          finalResult = {
-            answer: observedAnswer,
-            ...(event.humanRequest ? { humanRequest: event.humanRequest } : {}),
-            ...(event.teamDispatch ? { teamDispatch: event.teamDispatch } : {}),
-            ...(event.appRequest ? { appRequest: event.appRequest } : {}),
-            ...(resultSessionId ? { sessionId: resultSessionId } : {}),
-            ...(observedStats ? { stats: observedStats } : {}),
-          }
-        }
+        collector.accept(event)
       }
     }
 
@@ -380,113 +188,39 @@ const runCliOnce = (options: RunCliOptions): Promise<CliRunResult> => {
     child.once('close', async (code) => {
       if (settled) return
       const stopped = termination ? await termination : true
-      const stoppedByToolCall = stopGate.confirmed()
 
       // 完成事件与进程自行正常退出可能同时到达：被 taskkill 强制结束的根进程退出码是 1，
       // 退出码 0 说明它自行收尾，结束证据与普通成功执行相同。其他终止失败仍不能证明进程
       // 已结束，保持 STATE_UNCERTAIN。
       const exitedBeforeStop =
-        awaitsCompletion && !!stoppedByToolCall && code === 0 && targetMissing
+        awaitsCompletion &&
+        !!stopGate.confirmed() &&
+        code === 0 &&
+        targetMissing
 
-      if (!stopped && !exitedBeforeStop) {
-        fail(new Error('STATE_UNCERTAIN'))
-        return
-      }
-      if (inputFailed) return fail(new Error('CLI_INPUT_FAILED'))
-      if (outputOverflow) return fail(new Error('CLI_OUTPUT_LIMIT'))
-      if (stoppedByToolCall) {
-        settled = true
-        finish()
-        resolve({
-          answer: observedAnswer ?? '',
-          ...(observedSessionId ? { sessionId: observedSessionId } : {}),
-          toolCalls: [stoppedByToolCall],
-          ...(awaitsCompletion && rejectedToolCalls.size > 0
-            ? { rejectedToolCalls: toToolCalls(rejectedToolCalls) }
-            : {}),
-        })
-        return
-      }
-      if (timedOut) {
-        return fail(new Error(`${adapter.displayName} 执行超时`))
-      }
-      if (signal?.aborted) {
-        return fail(new Error(`${adapter.displayName} 执行已取消`))
-      }
-      // 正常退出且已有成功结果时，stderr 只作为诊断日志，不影响成功状态。
-      if (stderr.trim() && (code !== 0 || !finalResult || resultError)) {
-        const stderrFailure = classifyProviderError(
-          {
-            ...extractProviderErrorDetails(stderr.trim()),
-            message: stderr.trim(),
-          },
-          backendEndpoint(adapter.id, env),
-        )
-
-        if (
-          !resultError ||
-          failurePriority(stderrFailure) > failurePriority(resultError.failure)
-        ) {
-          resultError = new ProviderCliError(
-            stderrFailure,
-            observedSessionId,
-            performedWork,
-          )
-        }
-      }
-      // 已识别的供应商错误（额度、鉴权、断线等）更能说明中断原因；其余情况明确报告
-      // 请求未完成，既不发布半成品，也不当作正常结束。
-      if (
-        stopGate.incomplete() &&
-        (!resultError || resultError.failure.type === 'unknown')
-      )
-        return fail(new Error(HUMAN_REQUEST_INCOMPLETE))
-      if (resultError)
-        return fail(
-          new ProviderCliError(
-            resultError.failure,
-            observedSessionId,
-            performedWork,
-          ),
-        )
-      if (code !== 0) {
-        return fail(
-          new ProviderCliError(
-            classifyProviderError(
-              {
-                ...extractProviderErrorDetails(stderr.trim()),
-                message:
-                  stderr.trim() ||
-                  `${adapter.displayName} 退出，状态码 ${code}`,
-              },
-              backendEndpoint(adapter.id, env),
-            ),
-            observedSessionId,
-            performedWork,
-          ),
-        )
-      }
-      if (!finalResult) {
-        return fail(new Error(`${adapter.displayName} 没有返回最终结果`))
-      }
-      if (observedStats && !finalResult.stats) {
-        finalResult.stats = observedStats
-      }
-      if (observedToolCalls.size > 0) {
-        finalResult.toolCalls = toToolCalls(observedToolCalls)
-      }
-      if (rejectedToolCalls.size > 0) {
-        finalResult.rejectedToolCalls = toToolCalls(rejectedToolCalls)
-      }
       settled = true
       finish()
-      resolve(finalResult)
+      try {
+        resolve(
+          collector.settle({
+            stopped: stopped || exitedBeforeStop,
+            inputFailed,
+            outputOverflow,
+            timedOut,
+            aborted: signal?.aborted ?? false,
+            code,
+            stderr,
+          }),
+        )
+      } catch (error) {
+        reject(error as Error)
+      }
     })
   })
 }
 
 /** 外部终止端口抛错也只表示无法确认，不能使收尾事件逃逸或假报整棵树已结束。 */
-const stopCli = async (
+export const stopCli = async (
   child: ChildProcess,
   options: RunCliOptions,
 ): Promise<boolean> => {

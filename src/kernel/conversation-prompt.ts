@@ -6,6 +6,7 @@ import {
   type Run,
   type Task,
 } from './business-contracts.js'
+import { supplementMessage, unsentSupplements } from './supplement-delivery.js'
 import { approvalBoundary, executionPrompt } from './run-prompt.js'
 import { historyContext } from './history-sessions.js'
 import { runInputContext } from './run-inputs.js'
@@ -85,18 +86,13 @@ const roleChange = (source: Run, run: Run): string => {
   return `你的职责已更新，从现在起按以下要求工作：${role.responsibility}`
 }
 
-const newMessages = (store: WorkspaceStore, source: Run, run: Run): string => {
-  const sent = new Set(source.supplementSnapshot?.map((entry) => entry.id))
-
-  return [
+const newMessages = (store: WorkspaceStore, source: Run, run: Run): string =>
+  [
     returnedReason(store, source),
-    ...(run.supplementSnapshot ?? [])
-      .filter((entry) => !sent.has(entry.id))
-      .map((entry) => entry.text),
+    ...unsentSupplements(run.supplementSnapshot, source).map(supplementMessage),
   ]
     .filter(Boolean)
     .join('\n\n')
-}
 
 /** 只取来源执行自己的退回意见；更早的意见已在会话里，不重复发送。 */
 const returnedReason = (store: WorkspaceStore, source: Run): string => {

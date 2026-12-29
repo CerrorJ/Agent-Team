@@ -15,6 +15,7 @@ import {
   type Run,
   type Task,
 } from './business-contracts.js'
+import { supplementMessage, unsentSupplements } from './supplement-delivery.js'
 import { createTaskRun } from './run-commands.js'
 import { dispatchTarget, type TeamMember } from './team-roster.js'
 import { dispatchRefusal, dispatchReturn } from './team-prompts.js'
@@ -188,11 +189,7 @@ const returnToLead = (
     dispatch: { ...child.dispatch!, returned: true },
   })
 
-  const sent = new Set(lead.supplementSnapshot?.map((entry) => entry.id))
-
-  const added = (parent.supplements ?? []).filter(
-    (entry) => !sent.has(entry.id),
-  )
+  const added = unsentSupplements(parent.supplements, lead)
 
   resumeLead(
     store,
@@ -207,7 +204,7 @@ const returnToLead = (
         store,
         parent,
         ...member,
-        messages: added.map((entry) => entry.text),
+        messages: added.map(supplementMessage),
         lastRound: round >= parent.collaboration!.maxRounds,
       }),
     },

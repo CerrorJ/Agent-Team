@@ -11,7 +11,7 @@ import { taskTimelinePage } from './task-timeline.js'
 import { inspectProject } from './project-inspection.js'
 import { CliInspection } from './cli-inspection.js'
 import type { CliSessionPort } from './cli-session-port.js'
-import type { CliExecutionPort } from './run-execution.js'
+import { executionPort, type ExecutionOptions } from './cli-execution.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import {
   FeishuRuntime,
@@ -40,11 +40,10 @@ import {
   type KernelResponse,
 } from './protocol.js'
 
-export interface KernelOptions {
+export interface KernelOptions extends ExecutionOptions {
   dataDirectory: string
   sourceCommit: string
   onEvent?: (event: KernelEvent) => void
-  execute?: CliExecutionPort
   credentials?: CredentialResolver
   feishuCredentials?: FeishuCredentialResolver
   feishuTransport?: FeishuTransportFactory
@@ -97,7 +96,7 @@ export class EmbeddedKernel {
       this.service = new WorkspaceService({
         store: this.store,
         dataDirectory: options.dataDirectory,
-        ...(options.execute ? { execute: options.execute } : {}),
+        execute: executionPort(options),
         ...(options.credentials ? { credentials: options.credentials } : {}),
         ...(options.skillFetch ? { skillFetch: options.skillFetch } : {}),
         ...(options.sessions ? { sessions: options.sessions } : {}),

@@ -9,6 +9,7 @@ import {
   requestRunStop,
   settleRun,
 } from './run-recovery.js'
+import { recoverLiveInput } from './live-input.js'
 import { queueBlocker } from './queue-rules.js'
 import { advanceTeams } from './team-dispatch.js'
 import { stopWaitingTeams } from './team-stop.js'
@@ -71,6 +72,7 @@ export class LocalScheduler {
   }
 
   recover(): void {
+    recoverLiveInput(this.options.store)
     this.inherited = recoverRuns(this.options.store)
     recoverSchedules(this.options.store)
     this.compactions.recover()

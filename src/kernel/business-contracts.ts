@@ -21,6 +21,7 @@ import {
   roleFeishuInputSchema,
 } from './feishu-contracts.js'
 import { skillCommandSchemas, skillReferenceSchema } from './skill-contracts.js'
+import { runSteerCommandSchema } from './run-steer-contracts.js'
 import { taskUpdateRunInputSchema } from './task-run-input-contracts.js'
 import {
   historySessionSchema,
@@ -40,6 +41,7 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
   ...teamCommandSchemas,
   ...scheduleCommandSchemas,
   taskUpdateRunInputSchema,
+  runSteerCommandSchema,
   projectConfigureCommandSchema,
   projectEnsureDefaultCommandSchema,
   projectConfirmDirectoryCommandSchema,
