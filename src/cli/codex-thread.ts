@@ -1,3 +1,4 @@
+import { versionAtLeast } from './cli-version.js'
 import { WorkNotStartedError, type OpenRequest } from './interactive.js'
 import {
   isRecord,
@@ -38,13 +39,11 @@ const unusedNotifications = [
 ]
 
 /** userAgent 以 `<客户端名>/<CLI 版本>` 开头。 */
-export const isSupportedCodex = (userAgent: unknown): boolean => {
-  const match = /^[^/\s]+\/(\d+)\.(\d+)\.(\d+)/.exec(String(userAgent))
-  if (!match) return false
-  const version = match.slice(1).map(Number)
-  const index = version.findIndex((part, i) => part !== oldestVersion[i])
-  return index < 0 || version[index]! > oldestVersion[index]!
-}
+export const isSupportedCodex = (userAgent: unknown): boolean =>
+  versionAtLeast(
+    /^[^/\s]+\/(\S+)/.exec(String(userAgent))?.[1] ?? '',
+    oldestVersion,
+  )
 
 const fieldsOf = (value: unknown): Record<string, unknown> =>
   isRecord(value) ? value : {}

@@ -313,7 +313,7 @@ test('撤销登记只影响自己的执行', () => {
   assert.equal(activeRuns.get('session'), second)
 })
 
-test('无需任何设置，Codex 任务即可接收补充；Claude 仍等任务结束', () => {
+test('无需任何设置，Codex 与 Claude 任务都可以接收补充', () => {
   assert.equal(createLiveInput(new CodexAdapter()).accepting, true)
-  assert.equal(createLiveInput(new ClaudeAdapter()).accepting, false)
+  assert.equal(createLiveInput(new ClaudeAdapter()).accepting, true)
 })

@@ -58,12 +58,17 @@ export interface ConnectionHost {
   /**
    * 本段工作全部完成，可以关闭输入。由连接判断，不等同于出现一个 result：
    * 中途插话后，有的 CLI 会先后给出多个结果。
+   * stop：CLI 手里还有没读到的消息，但不能再继续，直接终止而不等它自行退出。
    */
-  finished(): void
+  finished(how?: 'exit' | 'stop'): void
+  /** 不再送入消息，但后台任务还没结束：只关闭输入，由 CLI 自行收尾后退出。 */
+  drain(): void
 }
 
 export interface InteractivePlan {
   args: string[]
+  /** 会话与模型只能在启动时指定的 CLI 用它补充参数。 */
+  sessionArgs?: (request: OpenRequest) => string[]
   connect(host: ConnectionHost): InteractiveConnection
 }
 
