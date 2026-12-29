@@ -44,6 +44,7 @@ export class CodexConnection implements InteractiveConnection {
   private readonly sent = new Map<string, SentMessage>()
   private readonly interruptWaiters: ((stopped: boolean) => void)[] = []
   private threadId: string | undefined
+  private model: string | undefined
   private turnId: string | undefined
   private stats: CliRunStats | undefined
   private errorReported = false
@@ -58,8 +59,9 @@ export class CodexConnection implements InteractiveConnection {
   }
 
   async open(request: OpenRequest): Promise<void> {
-    const threadId = await openCodexThread(this.rpc, request)
+    const { id: threadId, model } = await openCodexThread(this.rpc, request)
     this.threadId = threadId
+    this.model = model
     try {
       const response = await this.rpc.request(
         'turn/start',
@@ -145,6 +147,8 @@ export class CodexConnection implements InteractiveConnection {
     const turn = isRecord(value) ? value.turn : undefined
     if (this.turnId || !isRecord(turn) || typeof turn.id !== 'string') return
     this.turnId = turn.id
+    if (this.model)
+      this.host.emit({ type: 'model', model: this.model, source: 'reported' })
     this.host.emit({ type: 'session', sessionId: this.threadId! })
   }
 

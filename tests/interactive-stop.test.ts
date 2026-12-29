@@ -7,7 +7,7 @@ import {
 } from '../src/cli/interactive-runner.js'
 import { terminateCli } from '../src/cli/process-stop.js'
 import type { RunCliOptions } from '../src/cli/runner.js'
-import { createCliExecution } from '../src/kernel/cli-execution.js'
+import { createCliExecution } from '../src/cli/interactive-execution.js'
 import { fakeAppServer, type ServerScript } from './helpers/fake-app-server.js'
 import { withDirectory } from './helpers/fake-codex.js'
 

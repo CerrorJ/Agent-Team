@@ -34,6 +34,7 @@ pnpm dev（tsx watch）/ pnpm start / pnpm build
 - 角色模型配置同时注入 ANTHROPIC_* 与 OPENAI_* 导致 /codex 协议错误 → 角色配置未按引擎区分，Claude 的 Anthropic 兼容端点（如 /api/anthropic）被写入 OPENAI_BASE_URL → 配置按 (botId, cliId) 独立持久化，Claude 仅注入 ANTHROPIC__，Codex 仅注入 OPENAI__，Runner 依据 adapter.id 选择模型变量
 - 用 `codex app-server` 新建会话后，用户的 `~/.codex/config.toml` 多出一条 `trust_level = "trusted"` → 在 Git 目录里给 `thread/start` 传 `cwd` 并使用 danger-full-access，Codex 会自动登记信任 → 新建会话不传 `cwd`，由子进程的当前目录决定；续接时才传
 - `turn/steer` 返回成功但模型没看到消息 → 成功只表示受理，紧接着中断就会丢失；答复还可能与 `turn/completed` 在同一批数据里到达 → 以带同一 `clientId` 的 userMessage 回显为送达依据，没有回显时按 turn 的结局判断
+- 给 `codex app-server` 传 `--profile` 直接退出并报 “--profile only applies to runtime commands” → profile 只对 exec、resume 等命令有效 → 需要的配置改用 `-c key=value` 传入
 
 <!-- OPENWIKI:START -->
 

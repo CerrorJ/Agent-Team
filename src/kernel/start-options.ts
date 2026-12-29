@@ -1,4 +1,7 @@
-import { interactiveClis, type InteractiveCli } from './cli-execution.js'
+import {
+  parseInteractiveClis,
+  type InteractiveCli,
+} from '../cli/interactive-execution.js'
 
 export interface KernelStartOptions {
   dataDirectory: string
@@ -7,13 +10,6 @@ export interface KernelStartOptions {
 }
 
 const interactiveFlag = '--interactive='
-
-const parseInteractive = (flag: string): InteractiveCli[] => {
-  const names = flag.slice(interactiveFlag.length).split(',')
-  const known = interactiveClis.filter((cli) => names.includes(cli))
-  if (known.length !== names.length) throw new Error('存在不支持双向执行的 CLI')
-  return known
-}
 
 /**
  * 嵌入入口参数：数据目录、可选的 --silent 与 --interactive=<CLI>。
@@ -32,7 +28,11 @@ export const parseStartOptions = (
     dataDirectory,
     silent: others.includes('--silent'),
     ...(interactive[0]
-      ? { interactiveClis: parseInteractive(interactive[0]) }
+      ? {
+          interactiveClis: parseInteractiveClis(
+            interactive[0].slice(interactiveFlag.length),
+          ),
+        }
       : {}),
   }
 }

@@ -18,12 +18,13 @@ import {
 import { isClarificationOwner } from '../core/clarification.js'
 import { isProductSpecOwner } from '../core/product-spec.js'
 import type { ApprovalFlow } from '../core/approval.js'
-import { requestTaskAbort } from '../core/task-abort.js'
+import { requestTaskAbort, type ActiveRun } from '../core/task-abort.js'
 import type { CliId } from '../cli/types.js'
 import { getCliAdapter } from '../cli/registry.js'
 import { listNativeCliSessions } from '../cli/native-sessions.js'
 import { continueClarificationFlow } from './clarification-runner.js'
 import { continueApprovalFlow } from './approval-runner.js'
+import { createLiveInput } from './cli-execution.js'
 import { fetchAvailableModels } from '../core/model-fetcher.js'
 import type { CollaborationService } from './collaboration-service.js'
 import type { AppRuntime } from './runtime.js'
@@ -43,11 +44,15 @@ export const scheduleApprovalContinuation = async (options: {
     throw new Error('当前会话仍在执行，请稍后重试。')
   }
   await runtime.sessions.transition(session.id, 'active')
-  const run = new AbortController()
-  runtime.activeRuns.set(session.id, {
-    controller: run,
+
+  const run: ActiveRun = {
+    controller: new AbortController(),
     ownerOpenId: flow.ownerOpenId,
-  })
+    ownerUnionId: flow.ownerUnionId,
+    liveInput: createLiveInput(getCliAdapter(session.cliId)),
+  }
+
+  runtime.activeRuns.set(session.id, run)
   queueMicrotask(() => {
     void continueApprovalFlow({
       runtime,
@@ -263,11 +268,15 @@ export const createCardActionHandler = (options: {
 
       try {
         await runtime.sessions.transition(session.id, 'active')
-        const run = new AbortController()
-        runtime.activeRuns.set(session.id, {
-          controller: run,
+
+        const run: ActiveRun = {
+          controller: new AbortController(),
           ownerOpenId: answered.flow.ownerOpenId,
-        })
+          ownerUnionId: answered.flow.ownerUnionId,
+          liveInput: createLiveInput(getCliAdapter(session.cliId)),
+        }
+
+        runtime.activeRuns.set(session.id, run)
         runtime.clarificationFlows.delete(flowToken)
         // 先把 toast + 过渡卡片返回给飞书，CLI 续跑放进微任务，别拖住卡片回调
         queueMicrotask(() => {

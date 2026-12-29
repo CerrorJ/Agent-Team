@@ -34,7 +34,7 @@ import { parseCliRequest, parseCommand } from './core/command-parser.js'
 import { SessionManager } from './core/session-manager.js'
 import { JsonSessionStore } from './core/session-store.js'
 import { TaskProgressTracker } from './core/task-progress.js'
-import type { ActiveRun } from './core/task-abort.js'
+import { endActiveRun, type ActiveRun } from './core/task-abort.js'
 import {
   ClarificationFlowStore,
   findClarificationRequest,
@@ -74,7 +74,12 @@ import {
   createCardActionHandler,
   scheduleApprovalContinuation,
 } from './app/card-action-handler.js'
-import { executeCli } from './app/cli-execution.js'
+import {
+  configuredInteractiveClis,
+  createLiveInput,
+  executeCli,
+} from './app/cli-execution.js'
+import { SupplementHistory, supplementActiveRun } from './app/run-supplement.js'
 import { handleSessionCommand } from './app/command-handler.js'
 import { sendResultNotification } from './app/notification-service.js'
 import { markSessionIdle } from './app/session-view.js'
@@ -139,6 +144,7 @@ const approvalFlows = new JsonApprovalFlowStore(
 )
 
 const processedDocumentCommentEvents = new Set<string>()
+const supplementHistory = new SupplementHistory()
 const documentCommentQueues = new Map<string, Promise<void>>()
 const MAX_REMEMBERED_DOCUMENT_COMMENT_EVENTS = 1_000
 
@@ -154,6 +160,7 @@ const runtime: AppRuntime = {
   productSpecFlows,
   approvalFlows,
   modelConfigStore,
+  supplementHistory,
 }
 
 const persistBotIdentities = (): void => {
@@ -187,6 +194,9 @@ const scheduler = new Scheduler({
   defaultProductDeliveryMode: agentTeamConfig.defaultProductDeliveryMode,
 })
 
+// 写错时在启动阶段就报错，不等到第一条任务。
+const interactiveClis = configuredInteractiveClis()
+
 console.log('Agent Team 启动，正在建立飞书长连接…')
 console.log(
   `[配置] 已注册 ${botConfigs.length} 个 bot，Team Leader=${teamRegistry.leaderBotId}，已恢复 ${sessions.size} 个会话`,
@@ -194,6 +204,8 @@ console.log(
 for (const adapter of listCliAdapters()) {
   console.log(`[CLI] id=${adapter.id} command=${adapter.command}`)
 }
+if (interactiveClis.length > 0)
+  console.log(`[CLI] 双向执行已打开：${interactiveClis.join('、')}`)
 for (const config of botConfigs) {
   console.log(
     `[Bot ${config.id.toUpperCase()}] default_cli=${config.defaultCliId} workspace=${config.workspaceDir}`,
@@ -205,6 +217,7 @@ const handleBotMessage = async (
   msg: IncomingMessage,
   bot: Bot,
 ): Promise<void> => {
+  if (supplementHistory.has(config.id, msg.messageId)) return
   const resolved = resolveMentions(msg.text, msg.mentions)
   const taskId = topicTaskId(msg)
   let senderRuntime: BotRuntime | undefined
@@ -375,6 +388,19 @@ const handleBotMessage = async (
     return
   }
   if (!isCompacting && session.status === 'active') {
+    const supplemented =
+      !command &&
+      (await supplementActiveRun({
+        run: activeRuns.get(session.id),
+        botId: config.id,
+        bot,
+        msg,
+        text: cliRequest?.prompt ?? resolved,
+        replyInThread: hasThread,
+        history: supplementHistory,
+      }))
+
+    if (supplemented) return
     await bot.reply(
       msg.messageId,
       '当前会话还在执行，请等任务结束后再追问。',
@@ -544,9 +570,14 @@ const handleBotMessage = async (
   const activeRun: ActiveRun = {
     controller: run,
     ownerOpenId,
+    ownerUnionId,
+    ...(isCompacting ? {} : { liveInput: createLiveInput(cliAdapter) }),
   }
 
   activeRuns.set(session.id, activeRun)
+  // 飞书重推这条任务消息时，不能把它当成补充再送一遍。
+  if (activeRun.liveInput?.accepting)
+    supplementHistory.add(config.id, msg.messageId)
 
   // 图片/文件下载
   const resources = extractResourceKeys(msg.messageType, msg.rawContent)
@@ -584,16 +615,14 @@ const handleBotMessage = async (
       hasThread,
     )
   } catch (error) {
-    if (activeRuns.get(session.id)?.controller === run)
-      activeRuns.delete(session.id)
+    endActiveRun(activeRuns, session.id, activeRun)
     await markSessionIdle(sessions, session.id)
     throw error
   }
 
   if (!cardId) {
     console.error('[卡片] 响应里没有 message_id，无法继续更新')
-    if (activeRuns.get(session.id)?.controller === run)
-      activeRuns.delete(session.id)
+    endActiveRun(activeRuns, session.id, activeRun)
     await markSessionIdle(sessions, session.id)
     return
   }
@@ -640,9 +669,7 @@ const handleBotMessage = async (
   if (session.status === 'closed') {
     clearInterval(progressHeartbeat)
     const cancelMode = activeRuns.get(session.id)?.cancelMode
-    if (activeRuns.get(session.id)?.controller === run) {
-      activeRuns.delete(session.id)
-    }
+    endActiveRun(activeRuns, session.id, activeRun)
     try {
       await cardUpdater.finish(
         buildTaskCard({
@@ -668,9 +695,7 @@ const handleBotMessage = async (
 
   if (isCompacting && !session.cliSessionId) {
     clearInterval(progressHeartbeat)
-    if (activeRuns.get(session.id)?.controller === run) {
-      activeRuns.delete(session.id)
-    }
+    endActiveRun(activeRuns, session.id, activeRun)
     try {
       await cardUpdater.finish(
         buildTaskCard({
@@ -708,7 +733,7 @@ const handleBotMessage = async (
         prompt,
         session.workspaceDir,
         session.cliSessionId,
-        run.signal,
+        activeRun,
         ['request_approval'],
         (event) => {
           if (
@@ -757,9 +782,7 @@ const handleBotMessage = async (
           request: clarificationRequest,
         })
 
-        if (activeRuns.get(session.id)?.controller === run) {
-          activeRuns.delete(session.id)
-        }
+        endActiveRun(activeRuns, session.id, activeRun)
         await markSessionIdle(sessions, session.id)
         await cardUpdater.finish(buildClarificationCard({ flow }))
         await sendResultNotification({
@@ -794,7 +817,7 @@ const handleBotMessage = async (
               retryPrompt,
               session.workspaceDir,
               resultSessionId ?? session.cliSessionId,
-              run.signal,
+              activeRun,
               [],
               (event) => {
                 if (
@@ -849,9 +872,7 @@ const handleBotMessage = async (
         throw new Error('不能同时提交产品方案和派发团队任务')
       }
       if (productSpecRequest) {
-        if (activeRuns.get(session.id)?.controller === run) {
-          activeRuns.delete(session.id)
-        }
+        endActiveRun(activeRuns, session.id, activeRun)
         await markSessionIdle(sessions, session.id)
 
         const flow = productSpecFlows.create({
@@ -901,9 +922,7 @@ const handleBotMessage = async (
           request: approvalRequest,
         })
 
-        if (activeRuns.get(session.id)?.controller === run) {
-          activeRuns.delete(session.id)
-        }
+        endActiveRun(activeRuns, session.id, activeRun)
         await markSessionIdle(sessions, session.id)
         await cardUpdater.finish(buildApprovalCard(flow))
         await sendResultNotification({
@@ -1298,9 +1317,7 @@ const handleBotMessage = async (
     })
     .finally(async () => {
       clearInterval(progressHeartbeat)
-      if (activeRuns.get(session.id)?.controller === run) {
-        activeRuns.delete(session.id)
-      }
+      endActiveRun(activeRuns, session.id, activeRun)
       try {
         await markSessionIdle(sessions, session.id)
       } catch (error) {

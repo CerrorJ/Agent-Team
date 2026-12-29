@@ -37,10 +37,10 @@ export const fakeAppServer = (
   directory: string,
   script: ServerScript = {},
   exec: Step[] = execAnswer,
+  source = new CodexAdapter({ permission: 'workspace-write' }),
 ) => {
   const log = join(directory, 'app-server.log')
   const execUsed = join(directory, 'exec-used')
-  const source = new CodexAdapter({ permission: 'workspace-write' })
   const base = fakeCodex([{ touch: execUsed }, ...exec], source)
   const resumed: string[] = []
 

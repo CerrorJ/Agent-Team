@@ -101,6 +101,15 @@ export const claudeAppToolArgs = (): string[] => {
   return ['--mcp-config', writeClaudeMcpConfig(invocation)]
 }
 
+/** app-server 不接受 --profile，改用命令行覆盖；内容与上面的 profile 文件相同。 */
+export const codexAppServerToolArgs = (): string[] => {
+  const { command, args } = serverInvocation()
+  return [
+    '-c',
+    `mcp_servers.agent_team={command=${JSON.stringify(command)},args=${JSON.stringify(args)}}`,
+  ]
+}
+
 export const codexAppToolArgs = (): string[] => {
   const invocation = serverInvocation()
   return ['--profile', writeCodexMcpProfile(invocation)]

@@ -18,7 +18,7 @@ import {
   type CliRunStats,
   CODEX_REASONING_EFFORTS,
 } from './types.js'
-import { codexAppToolArgs } from './app-tools.js'
+import { codexAppServerToolArgs, codexAppToolArgs } from './app-tools.js'
 import { codexToolEnded, codexToolStarted } from './codex-items.js'
 
 interface CodexEvent {
@@ -221,12 +221,14 @@ export class CodexAdapter implements CliAdapter {
     }
   }
 
-  /** 只有桌面受控的可写角色使用双向执行；独立飞书服务与只读角色保持 exec。 */
+  /** 只读角色保持 exec；没有策略对象的独立飞书服务与它的 exec 一样是完全访问。 */
   interactivePlan(): InteractivePlan | undefined {
     const policy = this.controlledPolicy
-    if (policy?.permission !== 'workspace-write') return undefined
+    if (policy?.permission === 'read-only') return undefined
     return {
-      args: controlledAppServerArgs(policy),
+      args: policy
+        ? controlledAppServerArgs(policy)
+        : [...codexAppServerToolArgs(), 'app-server', '--stdio'],
       connect: (host) => new CodexConnection(host),
     }
   }

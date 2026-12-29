@@ -1,7 +1,22 @@
+import type { RunLiveInput } from './run-live-input.js'
+
 export interface ActiveRun {
   controller: AbortController
   ownerOpenId: string
+  ownerUnionId?: string | undefined
+  /** 执行中补充消息的入口；缺省表示这次执行不接收。 */
+  liveInput?: RunLiveInput
   cancelMode?: 'stop' | 'close'
+}
+
+/** 撤销登记并结束补充入口；会话可能已登记了新的执行，只撤销自己的。 */
+export const endActiveRun = (
+  activeRuns: Map<string, ActiveRun>,
+  sessionId: string,
+  run: ActiveRun,
+): void => {
+  run.liveInput?.close()
+  if (activeRuns.get(sessionId) === run) activeRuns.delete(sessionId)
 }
 
 export type AbortTaskOutcome =

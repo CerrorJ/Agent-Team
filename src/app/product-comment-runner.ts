@@ -3,6 +3,7 @@
 import { getCliAdapter } from '../cli/registry.js'
 import type { BotConfig } from '../core/bot-registry.js'
 import type { ProductSpecFlow } from '../core/product-spec.js'
+import { endActiveRun, type ActiveRun } from '../core/task-abort.js'
 import type { Bot, IncomingDocumentComment } from '../im/lark.js'
 import { executeCli } from './cli-execution.js'
 import { markSessionIdle } from './session-view.js'
@@ -27,12 +28,14 @@ export const runProductDocumentComment = async (options: {
     throw new Error('评论对应的产品 CLI 会话不存在')
   }
 
-  const run = new AbortController()
-  await runtime.sessions.transition(session.id, 'active')
-  runtime.activeRuns.set(session.id, {
-    controller: run,
+  // 回答会写回评论，话题里的消息不能混进来，因此不接收补充。
+  const run: ActiveRun = {
+    controller: new AbortController(),
     ownerOpenId: flow.ownerOpenId,
-  })
+  }
+
+  await runtime.sessions.transition(session.id, 'active')
+  runtime.activeRuns.set(session.id, run)
 
   try {
     const adapter = getCliAdapter(session.cliId)
@@ -42,7 +45,7 @@ export const runProductDocumentComment = async (options: {
       documentCommentPrompt(flow, comment),
       session.workspaceDir,
       session.cliSessionId,
-      run.signal,
+      run,
       [],
       () => undefined,
       config.cliEnv,
@@ -59,9 +62,7 @@ export const runProductDocumentComment = async (options: {
       result.answer || '已按评论更新原文档，请复查。',
     )
   } finally {
-    if (runtime.activeRuns.get(session.id)?.controller === run) {
-      runtime.activeRuns.delete(session.id)
-    }
+    endActiveRun(runtime.activeRuns, session.id, run)
     await markSessionIdle(runtime.sessions, session.id)
   }
 }

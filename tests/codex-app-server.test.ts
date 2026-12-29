@@ -5,7 +5,7 @@ import { CodexAdapter } from '../src/cli/codex-adapter.js'
 import { isSupportedCodex } from '../src/cli/codex-thread.js'
 import { ProviderCliError, type RunCliOptions } from '../src/cli/runner.js'
 import type { CliEvent } from '../src/cli/types.js'
-import { createCliExecution } from '../src/kernel/cli-execution.js'
+import { createCliExecution } from '../src/cli/interactive-execution.js'
 import { parseStartOptions } from '../src/kernel/start-options.js'
 import {
   answering,
@@ -446,8 +446,18 @@ test('收到审批类请求时不同意，也不让 turn 一直等待', async ()
   )
 })
 
-test('只有打开开关的受控可写角色使用 app-server', async () => {
-  assert.equal(new CodexAdapter().interactivePlan(), undefined)
+test('飞书服务的角色用命令行挂上应用层工具；app-server 不接受 --profile', () => {
+  const args = new CodexAdapter().interactivePlan()!.args
+  assert.deepEqual(args.slice(-2), ['app-server', '--stdio'])
+  assert.equal(args[0], '-c')
+  assert.match(
+    args[1]!,
+    /^mcp_servers\.agent_team=\{command=".+",args=\[.+\]\}$/,
+  )
+  assert.equal(args.length, 4)
+})
+
+test('只有打开开关的可写角色使用 app-server', async () => {
   assert.equal(
     new CodexAdapter({ permission: 'read-only' }).interactivePlan(),
     undefined,

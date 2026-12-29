@@ -52,11 +52,17 @@ const fieldsOf = (value: unknown): Record<string, unknown> =>
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
-/** 完成握手并打开会话，返回会话标识。此时模型没有收到任何内容，失败都可以改用 exec。 */
+export interface OpenedThread {
+  id: string
+  /** Codex 实际使用的模型，供进度展示。 */
+  model: string | undefined
+}
+
+/** 完成握手并打开会话。此时模型没有收到任何内容，失败都可以改用 exec。 */
 export const openCodexThread = async (
   rpc: JsonRpcClient,
   request: OpenRequest,
-): Promise<string> => {
+): Promise<OpenedThread> => {
   try {
     await handshake(rpc)
 
@@ -68,7 +74,7 @@ export const openCodexThread = async (
 
     const id = text(fieldsOf(opened.thread).id)
     if (!id) throw new WorkNotStartedError('protocol_mismatch')
-    return id
+    return { id, model: text(opened.model) }
   } catch (error) {
     if (error instanceof WorkNotStartedError) throw error
     throw new WorkNotStartedError(

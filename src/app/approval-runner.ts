@@ -3,6 +3,7 @@ import { buildTaskCard, ThrottledCardUpdater } from '../im/card.js'
 import type { BotConfig } from '../core/bot-registry.js'
 import { formatApprovalDecision, type ApprovalFlow } from '../core/approval.js'
 import { TaskProgressTracker } from '../core/task-progress.js'
+import { endActiveRun, type ActiveRun } from '../core/task-abort.js'
 import { getCliAdapter } from '../cli/registry.js'
 import { executeCli } from './cli-execution.js'
 import { sendResultNotification } from './notification-service.js'
@@ -14,7 +15,7 @@ export const continueApprovalFlow = async (options: {
   bot: Bot
   config: BotConfig
   flow: ApprovalFlow
-  run: AbortController
+  run: ActiveRun
 }): Promise<void> => {
   const { bot, config, flow, run, runtime } = options
   const session = runtime.sessions.get(flow.sessionId)
@@ -73,7 +74,7 @@ export const continueApprovalFlow = async (options: {
       formatApprovalDecision(flow),
       session.workspaceDir,
       session.cliSessionId,
-      run.signal,
+      run,
       [],
       (event) => {
         if (
@@ -122,7 +123,7 @@ export const continueApprovalFlow = async (options: {
     })
   } catch (error) {
     clearInterval(heartbeat)
-    const aborted = run.signal.aborted
+    const aborted = run.controller.signal.aborted
     await cardUpdater.finish(
       buildTaskCard({
         title: adapter.displayName,
@@ -134,9 +135,7 @@ export const continueApprovalFlow = async (options: {
     )
   } finally {
     clearInterval(heartbeat)
-    if (runtime.activeRuns.get(session.id)?.controller === run) {
-      runtime.activeRuns.delete(session.id)
-    }
+    endActiveRun(runtime.activeRuns, session.id, run)
     await markSessionIdle(runtime.sessions, session.id)
   }
 }
