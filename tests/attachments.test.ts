@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { finishedConversation, writes } from './helpers/conversation-fixture.js'
 import { attachmentSchema } from '../src/kernel/attachment-contracts.js'
 import {
+  attachmentAccess,
   attachmentPath,
   removeUnusedAttachments,
   resolveAttachments,
@@ -20,7 +21,12 @@ import { ownedTempDirectory } from './helpers/owned-temp-directory.js'
 const png = Buffer.from('89504e470d0a1a0a00000000', 'hex').toString('base64')
 
 test('后续消息的附件随提示送达，路径可读且内容一致', async () => {
-  const f = await finishedConversation([writes('a.txt'), writes('b.txt')])
+  const f = await finishedConversation([
+    writes('a.txt'),
+    writes('b.txt'),
+    writes('c.txt'),
+  ])
+
   try {
     const response = await f.kernel.dispatch({
       protocolVersion: 1,
@@ -42,6 +48,15 @@ test('后续消息的附件随提示送达，路径可读且内容一致', async
     const path = attachmentPath(f.dataDirectory, attachment)
     assert.ok(f.calls[1]!.prompt.includes(path))
     assert.equal(readFileSync(path, 'utf8'), '附件内容')
+
+    const third = await f.say('不带附件继续')
+    assert.equal(third.status, 'succeeded')
+    assert.ok(!f.calls[2]!.prompt.includes(path), '同一会话不重复发送')
+    assert.deepEqual(
+      attachmentAccess(f.dataDirectory, third).directories,
+      [dirname(path)],
+      '之前的附件仍可读取',
+    )
     assert.doesNotMatch((await f.delivery()).diff, /说明/)
     await f.accept()
     await assert.rejects(

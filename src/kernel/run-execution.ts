@@ -19,7 +19,7 @@ import { clearRunPreview } from './live-cli.js'
 import { recordRunUsage } from './run-usage.js'
 import { executionFailureCode } from './execution-failure.js'
 import { backendLimits } from './backend-limits.js'
-import { attachmentAccess } from './attachment-store.js'
+import { attachmentAccess, attachmentSource } from './attachment-store.js'
 import { buildRunCliOptions } from './run-cli-options.js'
 import {
   prepareRunSkills,
@@ -48,7 +48,8 @@ export const executeQueuedRun = async (
     if (!prepareState(store, runId)) return
     let run = store.get('runs', runId, runSchema)
 
-    const access = attachmentAccess(input.dataDirectory, run)
+    const source = attachmentSource(store, run)
+    const access = attachmentAccess(input.dataDirectory, run, source)
     const runtime = await executionModel(run, input.credentials, access)
 
     run = prepareExecutionDirectory({

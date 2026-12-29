@@ -115,31 +115,53 @@ const runAttachments = (run: Run): Attachment[] => [
   ...(run.supplementSnapshot ?? []).flatMap((entry) => entry.attachments ?? []),
 ]
 
+/** 续接同一 CLI 会话时，来源执行已经送过的附件不再重复发送。 */
+const newAttachments = (run: Run, source: Run | undefined): Attachment[] => {
+  // 人工答复后的续接沿用同一轮输入。
+  if (run.continuation) return []
+
+  const sent = new Set(
+    (source && run.resume?.sessionId ? runAttachments(source) : []).map(
+      (item) => item.id,
+    ),
+  )
+
+  return runAttachments(run).filter((item) => !sent.has(item.id))
+}
+
+/** 会话的来源执行；新开会话时没有。 */
+export const attachmentSource = (
+  store: WorkspaceStore,
+  run: Run,
+): Run | undefined =>
+  run.resume && store.get('runs', run.resume.sourceRunId, runSchema)
+
 /** 只给出本次执行自己的附件目录，不开放整个附件库。 */
 export const attachmentAccess = (
   dataDirectory: string,
   run: Run,
+  source?: Run,
 ): { directories: string[]; images: string[] } => {
-  const available = runAttachments(run).filter((item) =>
-    existsSync(attachmentPath(dataDirectory, item)),
-  )
+  const available = (items: Attachment[]) =>
+    items.filter((item) => existsSync(attachmentPath(dataDirectory, item)))
 
   return {
-    directories: available.map((item) =>
+    directories: available(runAttachments(run)).map((item) =>
       attachmentDirectory(dataDirectory, item.id),
     ),
-    // 人工答复后的续接沿用同一轮，图片已经送过，不再重复。
-    images: run.continuation
-      ? []
-      : available
-          .filter((item) => item.kind === 'image')
-          .map((item) => attachmentPath(dataDirectory, item)),
+    images: available(newAttachments(run, source))
+      .filter((item) => item.kind === 'image')
+      .map((item) => attachmentPath(dataDirectory, item)),
   }
 }
 
-export const attachmentContext = (dataDirectory: string, run: Run): string => {
-  const items = runAttachments(run)
-  if (!items.length || run.continuation) return ''
+export const attachmentContext = (
+  store: WorkspaceStore,
+  dataDirectory: string,
+  run: Run,
+): string => {
+  const items = newAttachments(run, attachmentSource(store, run))
+  if (!items.length) return ''
 
   const lines = items.map((item) => {
     const path = attachmentPath(dataDirectory, item)

@@ -267,7 +267,7 @@ export class WorkspaceStore {
     return this.database
       .prepare(
         `SELECT aggregate_id AS runId, data, occurred_at AS occurredAt, sequence
-      FROM workspace_events WHERE ${where} ORDER BY sequence DESC LIMIT 100`,
+      FROM workspace_events WHERE ${where} ORDER BY sequence DESC LIMIT ${runId ? 500 : 100}`,
       )
       .all(...(runId ? [runId] : []))
       .reverse()

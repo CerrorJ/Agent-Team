@@ -35,7 +35,7 @@ export const buildRunCliOptions = (input: {
     timeoutMs: segmentTimeoutMs,
     prompt:
       (run.continuation?.prompt ?? conversationPrompt(store, run)) +
-      attachmentContext(input.dataDirectory, run) +
+      attachmentContext(store, input.dataDirectory, run) +
       runToolContext(run) +
       runSkillContext(run),
     ...(sessionId ? { sessionId } : {}),
