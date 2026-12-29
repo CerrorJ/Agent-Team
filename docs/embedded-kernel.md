@@ -49,4 +49,4 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 
 0.27.0 让桌面的执行方式与独立飞书服务一致，见[桌面直接对话与飞书派活](desktop-direct-and-feishu.md)。可修改文件的角色有完整工具、命令与联网，并沿用本机 CLI 配置；审批被拒绝或超时后由 CLI 收尾汇报；新增 `project.ensureDefault`、执行用量和飞书消息派活。能力名 `default-workspace`、`run-usage`、`feishu-dispatch`，数据版本升为 19，新增 `feishu_topics` 表并扩展项目与 Run JSON。
 
-0.28.0 新增 Codex 可写角色的双向执行（默认关闭，启动参数 `--interactive=codex`）和执行中插话命令 `run.steer`，见[双向执行与运行中插话](interactive-execution.md)。能力名 `run-steer`，数据版本升为 20，只扩展任务与 Run 中消息的 JSON，加读取门禁。
+0.28.0 新增 Codex 可写角色的双向执行（默认启用，没有开关）和执行中插话命令 `run.steer`，见[双向执行与运行中插话](interactive-execution.md)。能力名 `run-steer`，数据版本升为 20，只扩展任务与 Run 中消息的 JSON，加读取门禁。

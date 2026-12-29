@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { RunCliOptions } from '../src/cli/runner.js'
-import { createCliExecution } from '../src/cli/interactive-execution.js'
+import { executeWithLiveInput } from '../src/cli/interactive-execution.js'
 import { recoverLiveInput } from '../src/kernel/live-input.js'
 import { taskSchema } from '../src/kernel/business-contracts.js'
 import { WorkspaceStore } from '../src/kernel/workspace-store.js'
@@ -33,7 +33,6 @@ const steerFixture = async (
   const temporary = ownedTempDirectory('weftpilot-steer-')
   const servers: ReturnType<typeof fakeAppServer>[] = []
   const prompts: string[] = []
-  const execute = createCliExecution(['codex'])
 
   const kernel = await localKernelFixture((options: RunCliOptions) => {
     prompts.push(options.prompt)
@@ -43,7 +42,7 @@ const steerFixture = async (
     servers.push(server)
     // 是否支持双向执行由真实适配器按角色权限决定。
     const { interactivePlan, ...adapter } = server.adapter
-    return execute({
+    return executeWithLiveInput({
       ...options,
       adapter: {
         ...adapter,

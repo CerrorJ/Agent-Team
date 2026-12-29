@@ -11,7 +11,8 @@ import { taskTimelinePage } from './task-timeline.js'
 import { inspectProject } from './project-inspection.js'
 import { CliInspection } from './cli-inspection.js'
 import type { CliSessionPort } from './cli-session-port.js'
-import { executionPort, type ExecutionOptions } from './cli-execution.js'
+import { executeWithLiveInput } from '../cli/interactive-execution.js'
+import type { CliExecutionPort } from './run-execution.js'
 import type { CredentialResolver } from './credential-contracts.js'
 import {
   FeishuRuntime,
@@ -40,7 +41,9 @@ import {
   type KernelResponse,
 } from './protocol.js'
 
-export interface KernelOptions extends ExecutionOptions {
+export interface KernelOptions {
+  /** 宿主可替换整个执行端口；桌面生产路径使用默认实现。 */
+  execute?: CliExecutionPort
   dataDirectory: string
   sourceCommit: string
   onEvent?: (event: KernelEvent) => void
@@ -96,7 +99,7 @@ export class EmbeddedKernel {
       this.service = new WorkspaceService({
         store: this.store,
         dataDirectory: options.dataDirectory,
-        execute: executionPort(options),
+        execute: options.execute ?? executeWithLiveInput,
         ...(options.credentials ? { credentials: options.credentials } : {}),
         ...(options.skillFetch ? { skillFetch: options.skillFetch } : {}),
         ...(options.sessions ? { sessions: options.sessions } : {}),

@@ -7,7 +7,7 @@ import {
 } from '../src/cli/interactive-runner.js'
 import { terminateCli } from '../src/cli/process-stop.js'
 import type { RunCliOptions } from '../src/cli/runner.js'
-import { createCliExecution } from '../src/cli/interactive-execution.js'
+import { executeWithLiveInput } from '../src/cli/interactive-execution.js'
 import { fakeAppServer, type ServerScript } from './helpers/fake-app-server.js'
 import { withDirectory } from './helpers/fake-codex.js'
 
@@ -156,7 +156,7 @@ test('开始之前取消：直接终止，不发中断，也不改用 exec', asy
     const server = fakeAppServer(cwd, { 'thread/start': [] })
     const controller = new AbortController()
 
-    const result = createCliExecution(['codex'])({
+    const result = executeWithLiveInput({
       adapter: server.adapter,
       cwd,
       prompt: '开始',

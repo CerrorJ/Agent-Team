@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict'
-import { afterEach, beforeEach, mock, test } from 'node:test'
-import {
-  configuredInteractiveClis,
-  createLiveInput,
-  executeCli,
-} from '../src/app/cli-execution.js'
+import { mock, test } from 'node:test'
+import { createLiveInput, executeCli } from '../src/app/cli-execution.js'
 import {
   SupplementHistory,
   supplementActiveRun,
@@ -27,13 +23,6 @@ import { approvalInput, withDirectory } from './helpers/fake-codex.js'
 
 // 测试进程用标准输出向 node:test 汇报；机器繁忙时，混入的日志会让汇报无法解析。
 mock.method(console, 'log', () => undefined)
-
-const saved = process.env.CLI_INTERACTIVE
-beforeEach(() => void (process.env.CLI_INTERACTIVE = 'codex'))
-afterEach(() => {
-  if (saved === undefined) delete process.env.CLI_INTERACTIVE
-  else process.env.CLI_INTERACTIVE = saved
-})
 
 /** 模型开始后一直工作，收到补充才给出回答。 */
 const untilSupplement: ServerScript = {
@@ -324,17 +313,7 @@ test('撤销登记只影响自己的执行', () => {
   assert.equal(activeRuns.get('session'), second)
 })
 
-test('默认关闭；打开后也只有 Codex 接收补充，写错名称时报错', async () => {
+test('无需任何设置，Codex 任务即可接收补充；Claude 仍等任务结束', () => {
   assert.equal(createLiveInput(new CodexAdapter()).accepting, true)
   assert.equal(createLiveInput(new ClaudeAdapter()).accepting, false)
-  process.env.CLI_INTERACTIVE = 'codex,gemini'
-  assert.throws(configuredInteractiveClis, /CLI_INTERACTIVE=codex,gemini 无效/)
-  delete process.env.CLI_INTERACTIVE
-  assert.deepEqual(configuredInteractiveClis(), [])
-  await withDirectory(async (cwd) => {
-    const { server, start, say } = task(cwd, answering('不会用到'))
-    assert.equal(await say('补充'), false)
-    assert.equal((await start()).answer, '由 exec 完成')
-    assert.equal(server.starts().length, 0)
-  })
 })

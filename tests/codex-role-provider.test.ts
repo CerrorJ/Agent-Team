@@ -76,23 +76,16 @@ test('双向续接时明确指定服务，避免悄悄沿用旧会话的服务',
     const source = getCliAdapter('codex', role) as never
     const server = fakeAppServer(cwd, answering('好'), undefined, source)
     const run = { controller: new AbortController(), ownerOpenId: 'owner' }
-    const saved = process.env.CLI_INTERACTIVE
-    process.env.CLI_INTERACTIVE = 'codex'
-    try {
-      await executeCli(
-        server.adapter,
-        '继续',
-        cwd,
-        'old',
-        run,
-        [],
-        () => {},
-        role,
-      )
-    } finally {
-      if (saved === undefined) delete process.env.CLI_INTERACTIVE
-      else process.env.CLI_INTERACTIVE = saved
-    }
+    await executeCli(
+      server.adapter,
+      '继续',
+      cwd,
+      'old',
+      run,
+      [],
+      () => {},
+      role,
+    )
 
     const { params } = server.calls('thread/resume')[0]!
     assert.equal(params!.modelProvider, 'agent_team')

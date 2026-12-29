@@ -5,16 +5,13 @@ import { CodexAdapter } from '../src/cli/codex-adapter.js'
 import { isSupportedCodex } from '../src/cli/codex-thread.js'
 import { ProviderCliError, type RunCliOptions } from '../src/cli/runner.js'
 import type { CliEvent } from '../src/cli/types.js'
-import { createCliExecution } from '../src/cli/interactive-execution.js'
-import { parseStartOptions } from '../src/kernel/start-options.js'
+import { executeWithLiveInput as execute } from '../src/cli/interactive-execution.js'
 import {
   answering,
   fakeAppServer,
   type ServerScript,
 } from './helpers/fake-app-server.js'
 import { approvalInput, withDirectory } from './helpers/fake-codex.js'
-
-const execute = createCliExecution(['codex'])
 
 type Server = ReturnType<typeof fakeAppServer>
 
@@ -457,7 +454,7 @@ test('飞书服务的角色用命令行挂上应用层工具；app-server 不接
   assert.equal(args.length, 4)
 })
 
-test('只有打开开关的可写角色使用 app-server', async () => {
+test('可写角色默认使用 app-server，只读角色使用 exec', async () => {
   assert.equal(
     new CodexAdapter({ permission: 'read-only' }).interactivePlan(),
     undefined,
@@ -471,22 +468,15 @@ test('只有打开开关的可写角色使用 app-server', async () => {
   await withDirectory(async (cwd) => {
     const server = fakeAppServer(cwd)
 
-    const result = await createCliExecution()({
-      adapter: server.adapter,
+    const result = await execute({
+      adapter: { ...server.adapter, interactivePlan: () => undefined },
       cwd,
-      prompt: '默认关闭',
+      prompt: '只读角色',
     })
 
     assert.equal(result.answer, '由 exec 完成')
     assert.equal(server.starts().length, 0)
   })
-  assert.deepEqual(parseStartOptions(['/data', '--interactive=codex']), {
-    dataDirectory: '/data',
-    silent: false,
-    interactiveClis: ['codex'],
-  })
-  for (const flag of ['claude', '', 'codex,claude', 'codex,codex'])
-    assert.throws(() => parseStartOptions(['/data', `--interactive=${flag}`]))
 })
 
 test('版本判断：低于已核实版本或无法解析时不使用', () => {
