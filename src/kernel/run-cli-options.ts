@@ -9,6 +9,8 @@ import { runSessionId } from './conversation-resume.js'
 import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
 import { runToolContext } from './run-tools.js'
+import { attachmentContext } from './attachment-store.js'
+import { activityDetail } from './activity-detail.js'
 import { recordLiveCli } from './live-cli.js'
 import { changeLiveInput } from './live-input.js'
 
@@ -22,6 +24,8 @@ export const buildRunCliOptions = (input: {
   controller: AbortController
   segmentId: string
   runtime: Awaited<ReturnType<typeof executionModel>>
+  handoff?: string | undefined
+  dataDirectory: string
 }): RunCliOptions => {
   const { store, run, controller, segmentId, runtime } = input
   const runId = run.id
@@ -32,25 +36,13 @@ export const buildRunCliOptions = (input: {
     signal: controller.signal,
     timeoutMs: segmentTimeoutMs,
     prompt:
+      (input.handoff ?? '') +
       (run.continuation?.prompt ?? conversationPrompt(store, run)) +
+      attachmentContext(store, input.dataDirectory, run) +
       runToolContext(run) +
       runSkillContext(run),
     ...(sessionId ? { sessionId } : {}),
-    stopToolNames: [
-      'request_clarification',
-      'request_approval',
-      'request_plan_review',
-      'mcp__agent_team__request_clarification',
-      'mcp__agent_team__request_approval',
-      'mcp__agent_team__request_plan_review',
-      ...(run.teamRound === undefined
-        ? []
-        : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
-      ...(run.appTools ?? []).flatMap((tool) => [
-        tool,
-        `mcp__agent_team__${tool}`,
-      ]),
-    ],
+    stopToolNames: stopTools(run),
     onEvent: (event) => {
       if (controller.signal.aborted) return
 
@@ -109,7 +101,8 @@ const recordActivity = (input: {
         )
         .run(input.event.sessionId, run.id)
 
-    // 只保存归一化类型与工具名称，不持久化工具参数、原始 stderr 或用户内容。
+    // 保存归一化类型、工具名称与一行摘要（命令、文件或查询），让所有者事后能核对做过什么。
+    // 不保存完整工具参数、命令输出、原始 stderr 或文件内容。
     const label =
       total === 500
         ? '日志已达到保留上限'
@@ -119,11 +112,14 @@ const recordActivity = (input: {
             ? `fallback:${input.event.reason}`
             : input.event.type
 
+    const detail = total === 500 ? undefined : activityDetail(input.event)
+
     input.store.transaction(() =>
       input.store.event('run.activity', {
         id: run.id,
         version: run.version,
         label,
+        ...(detail ? { detail } : {}),
       }),
     )
   } catch {
@@ -151,3 +147,16 @@ const recordStop = (input: {
     controller.abort()
   }
 }
+
+const stopTools = (run: Run) => [
+  'request_clarification',
+  'request_approval',
+  'request_plan_review',
+  'mcp__agent_team__request_clarification',
+  'mcp__agent_team__request_approval',
+  'mcp__agent_team__request_plan_review',
+  ...(run.teamRound === undefined
+    ? []
+    : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
+  ...(run.appTools ?? []).flatMap((tool) => [tool, `mcp__agent_team__${tool}`]),
+]

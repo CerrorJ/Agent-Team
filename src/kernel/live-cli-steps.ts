@@ -3,7 +3,7 @@ import type { RunStep } from './live-cli-contracts.js'
 
 /**
  * 执行中的工具步骤（读取文件、运行命令、修改文件……）只保存在内存里，
- * 供对话实时展示；执行结束即丢弃，不写入数据库，遵守“不持久化工具参数”的约定。
+ * 供对话实时展示，执行结束即丢弃；事后核对使用活动记录里的一行摘要（见 activity-detail）。
  */
 export interface LiveSteps {
   steps: RunStep[]

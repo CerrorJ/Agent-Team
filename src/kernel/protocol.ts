@@ -1,4 +1,3 @@
-import { capabilities } from './capabilities.js'
 import { projectFeishuInputSchema } from './project-feishu-contracts.js'
 export * from './project-feishu-contracts.js'
 import { z } from 'zod'
@@ -9,6 +8,8 @@ import { cliSessionsInputSchema } from './conversation-session-contracts.js'
 import { skillRequestSchemas } from './skill-requests.js'
 import { projectInspectionInputSchema } from './project-inspection-contracts.js'
 import { taskTimelineInputSchema } from './task-timeline-contracts.js'
+import { fileRequestSchemas } from './file-requests.js'
+import { kernelCapabilities } from './kernel-capabilities.js'
 import { PROTOCOL_VERSION, requestBase } from './request-base.js'
 import { maintenanceRequestSchemas } from './maintenance-requests.js'
 export * from './project-inspection-contracts.js'
@@ -38,10 +39,12 @@ export * from './live-cli-contracts.js'
 export * from './run-usage-contracts.js'
 export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
+export * from './integration-contracts.js'
+export * from './attachment-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.30.0'
-export const DATA_SCHEMA_VERSION = 21
+export const KERNEL_VERSION = '0.31.0'
+export const DATA_SCHEMA_VERSION = 22
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -135,6 +138,7 @@ export const requestSchema = z.discriminatedUnion('method', [
   z
     .object({ ...requestBase, method: z.literal('workspace.snapshot') })
     .strict(),
+  ...fileRequestSchemas,
   ...skillRequestSchemas,
   z
     .object({
@@ -226,7 +230,7 @@ export const handshakeSchema = z
     protocolVersion: z.literal(PROTOCOL_VERSION),
     dataSchemaVersion: z.literal(DATA_SCHEMA_VERSION),
     sourceCommit: z.string().regex(/^[a-f0-9]{40}$/),
-    capabilities: z.array(z.enum(capabilities)),
+    capabilities: z.array(z.enum(kernelCapabilities)),
     /** silent 仅用于候选内核核验；此时 health 的 running 不代表可受理执行。 */
     activation: z.enum(['active', 'silent']),
     unavailable: z.array(z.string()),

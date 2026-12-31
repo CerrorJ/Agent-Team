@@ -54,3 +54,9 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.29.0 起 Claude 角色也使用双向执行，默认启用：可写与只读角色都能接收 `run.steer`，停止时先让 Claude 自己中断。命令、能力名和数据版本不变。需要 Claude Code 2.1.332 或更新版本，更早的版本自动改用一次性执行。
 
 0.30.0 新增 `agy-acp` 能力。可写角色、内置执行者和对话引擎可选择 `cli: 'agy'`，使用本机 Google Antigravity CLI。协议仍为 1，数据版本升至 21，扩展 CLI 标识的读取门禁，保留原有业务表。升级前请备份，旧内核不能打开新版本数据库。诊断工具列表增加 `agy`，`kernel.cliCheck` 仅接受其版本检查，其他检查返回不可用。详见[双向执行与运行中插话](interactive-execution.md)。
+
+## 0.29.0 原对话换 CLI
+
+在 task.updateRunInput 中随 supplement 传 cli，可选 model。只允许上次执行已确认结束的顶层对话。新的 Run 沿用原工作目录，原生会话不跨 CLI 复用，旧审批和旧附件不转交。原始目标、用户补充、近期回复、澄清和退回意见来自同一任务。较长的可见记录通过本次临时只读文件按需查阅。飞书同话题可用 /claude 或 /codex 加新要求切换。
+
+workspace.mergePreview 返回完整合并差异及目标 head、结果 tree。桌面交给 delivery.merge 的 preview 包含这两个版本。合并前另校验源树与交付是否一致。workspace.projectFiles 只列项目 Git 跟踪路径。workspace.pullStatus 仅在明确查询时通过本机已登录的 gh 读取 GitHub origin 对应执行分支的 PR 及检查结果，不推送、不创建 PR。没有 gh 时仍可通过对话或外部 Git 工具处理。

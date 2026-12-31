@@ -1,5 +1,5 @@
 /** 桌面据此判断内核是否支持某项能力；只增不改名。 */
-export const capabilities = [
+export const kernelCapabilities = [
   'health',
   'persistent-events',
   'graceful-shutdown',
@@ -40,6 +40,9 @@ export const capabilities = [
   'default-workspace',
   'run-usage',
   'feishu-dispatch',
+  'delivery-merge',
+  'workspace-release',
+  'attachments',
   'run-steer',
   'agy-acp',
 ] as const

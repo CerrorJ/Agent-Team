@@ -14,6 +14,8 @@ import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import { SkillStore } from './skill-store.js'
+import { resolveAttachments } from './attachment-store.js'
+import type { Attachment } from './attachment-contracts.js'
 import { resolveTaskEngine, assertEnginePermission } from './task-engine.js'
 import { resolveRoleConfiguration } from './role-configuration.js'
 import { copyRole } from './role-copy.js'
@@ -58,8 +60,14 @@ export const prepareCatalogCommand = (input: {
       return () => saveRole(store, command)
     case 'role.copy':
       return () => copyRole({ store, command })
-    case 'task.create':
-      return () => createTask(store, command)
+    case 'task.create': {
+      const attachments = resolveAttachments(
+        input.dataDirectory,
+        command.attachmentIds,
+      )
+
+      return () => createTask(store, command, attachments)
+    }
   }
 }
 
@@ -149,6 +157,7 @@ export const assertProjectRequirement = (
 export const createTask = (
   store: WorkspaceStore,
   command: Extract<BusinessCommand, { type: 'task.create' }>,
+  attachments: Attachment[] = [],
 ) => {
   store.get('projects', command.projectId, projectSchema)
   const role = store.get('role_versions', command.roleId, roleVersionSchema)
@@ -168,6 +177,7 @@ export const createTask = (
     ...(command.historySession
       ? { historySession: command.historySession }
       : {}),
+    ...(attachments.length ? { attachments } : {}),
     status: 'ready',
     createdAt: new Date().toISOString(),
   }

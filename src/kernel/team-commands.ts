@@ -8,6 +8,8 @@ import {
 } from './business-contracts.js'
 import { teamVersionSchema, type TeamVersion } from './product-contracts.js'
 import { defaultTeamRounds } from './team-contracts.js'
+import { resolveAttachments } from './attachment-store.js'
+import type { Attachment } from './attachment-contracts.js'
 import { resolveTaskEngine } from './task-engine.js'
 import { assertProjectRequirement } from './catalog-commands.js'
 import { ProductStore } from './product-store.js'
@@ -39,8 +41,14 @@ export const prepareTeamCommand = (input: {
   dataDirectory: string
 }): (() => { id: string }) => {
   const { store, command } = input
-  if (command.type === 'team.createTask')
-    return () => createTeamTask(store, command)
+  if (command.type === 'team.createTask') {
+    const attachments = resolveAttachments(
+      input.dataDirectory,
+      command.attachmentIds,
+    )
+
+    return () => createTeamTask(store, command, attachments)
+  }
   const { parent } = teamForStart(store, command)
 
   const project = store.get('projects', parent.projectId, projectSchema)
@@ -74,6 +82,7 @@ export const prepareTeamCommand = (input: {
 export const createTeamTask = (
   store: WorkspaceStore,
   command: Plan,
+  attachments: Attachment[] = [],
 ): { id: string } => {
   const team = new ProductStore(store).get(
     'team_versions',
@@ -92,7 +101,7 @@ export const createTeamTask = (
     throw new Error('VERSION_CONFLICT')
   return command.steps
     ? createFixedPlan({ store, command, team, steps: command.steps })
-    : createCollaboration({ store, command, team })
+    : createCollaboration({ store, command, team, attachments })
 }
 
 /** 升级前的固定分工，仅为兼容旧客户端保留。 */
@@ -144,8 +153,9 @@ const createCollaboration = (input: {
   store: WorkspaceStore
   command: Plan
   team: TeamVersion
+  attachments: Attachment[]
 }): { id: string } => {
-  const { store, command, team } = input
+  const { store, command, team, attachments } = input
 
   const lead = store.get(
     'role_versions',
@@ -174,6 +184,7 @@ const createCollaboration = (input: {
     ...(command.historySession
       ? { historySession: command.historySession }
       : {}),
+    ...(attachments.length ? { attachments } : {}),
     status: 'ready',
     createdAt: new Date().toISOString(),
   }

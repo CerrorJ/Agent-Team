@@ -256,6 +256,7 @@ export class WorkspaceStore {
   activity(runId?: string): {
     runId: string
     label: string
+    detail?: string
     occurredAt: string
     sequence: number
   }[] {
@@ -266,15 +267,20 @@ export class WorkspaceStore {
     return this.database
       .prepare(
         `SELECT aggregate_id AS runId, data, occurred_at AS occurredAt, sequence
-      FROM workspace_events WHERE ${where} ORDER BY sequence DESC LIMIT 100`,
+      FROM workspace_events WHERE ${where} ORDER BY sequence DESC LIMIT ${runId ? 500 : 100}`,
       )
       .all(...(runId ? [runId] : []))
       .reverse()
       .map((row) => {
-        const data = JSON.parse(String(row.data)) as { label: string }
+        const data = JSON.parse(String(row.data)) as {
+          label: string
+          detail?: string
+        }
+
         return {
           runId: String(row.runId),
           label: data.label,
+          ...(data.detail ? { detail: data.detail } : {}),
           occurredAt: String(row.occurredAt),
           sequence: Number(row.sequence),
         }

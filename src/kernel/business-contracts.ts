@@ -27,6 +27,12 @@ import {
   historySessionSchema,
   taskCompactCommandSchema,
 } from './conversation-session-contracts.js'
+import {
+  deliveryMergeCommandSchema,
+  taskReleaseWorkspaceCommandSchema,
+  taskRenameCommandSchema,
+} from './integration-contracts.js'
+import { attachmentIdsSchema } from './attachment-contracts.js'
 import { scheduleCommandSchemas } from './schedule-contracts.js'
 
 export * from './workspace-objects.js'
@@ -46,6 +52,9 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
   projectEnsureDefaultCommandSchema,
   projectConfirmDirectoryCommandSchema,
   runReconcileCommandSchema,
+  deliveryMergeCommandSchema,
+  taskReleaseWorkspaceCommandSchema,
+  taskRenameCommandSchema,
   z
     .object({
       type: z.literal('project.create'),
@@ -83,6 +92,7 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
       requirementRef: requirementRefSchema.nullable().optional(),
       engine: taskEngineSchema.optional(),
       historySession: historySessionSchema.optional(),
+      attachmentIds: attachmentIdsSchema.optional(),
     })
     .strict(),
   taskCompactCommandSchema,

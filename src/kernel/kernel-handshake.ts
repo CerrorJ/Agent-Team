@@ -5,7 +5,7 @@ import {
   handshakeSchema,
   type KernelHandshake,
 } from './protocol.js'
-import { capabilities } from './capabilities.js'
+import { kernelCapabilities } from './kernel-capabilities.js'
 
 export const createHandshake = (sourceCommit: string): KernelHandshake => {
   return handshakeSchema.parse({
@@ -13,7 +13,7 @@ export const createHandshake = (sourceCommit: string): KernelHandshake => {
     protocolVersion: PROTOCOL_VERSION,
     dataSchemaVersion: DATA_SCHEMA_VERSION,
     sourceCommit: sourceCommit,
-    capabilities,
+    capabilities: kernelCapabilities,
     activation: 'active',
     unavailable: [],
     runtime: {

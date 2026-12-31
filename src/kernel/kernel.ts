@@ -26,14 +26,13 @@ import { FeishuRestoreStore } from './feishu-restore-store.js'
 import type { FeishuRestoreInput } from './feishu-restore-contracts.js'
 import { allowedWhileSilent } from './silent-mode.js'
 import { createHandshake } from './kernel-handshake.js'
+import { readWorkspaceObject } from './object-queries.js'
 import { isSkillRequest, querySkills } from './skill-queries.js'
 import {
   WorkspaceMaintenance,
   isMaintenanceRequest,
 } from './workspace-maintenance.js'
 import {
-  deliverySchema,
-  runSchema,
   requestSchema,
   type KernelEvent,
   type KernelHandshake,
@@ -216,21 +215,7 @@ export class EmbeddedKernel {
       case 'kernel.shutdown':
         return this.shutdown()
       default:
-        return this.readObject(request)
-    }
-  }
-
-  private readObject(request: KernelRequest): unknown {
-    switch (request.method) {
-      case 'workspace.delivery':
-        return this.store.get('deliveries', request.id, deliverySchema)
-      case 'workspace.run':
-        return this.store.get('runs', request.id, runSchema)
-      case 'workspace.activity':
-        this.store.get('runs', request.id, runSchema)
-        return this.store.activity(request.id)
-      default:
-        throw new Error('VALIDATION_FAILED')
+        return readWorkspaceObject(this.store, this.service, request)
     }
   }
 

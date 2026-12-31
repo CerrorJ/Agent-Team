@@ -15,6 +15,8 @@ export interface ControlledClaudePolicy {
   requestTools?: readonly RunTool[] | undefined
   /** 使用角色自己的模型服务和密钥，不能再读入本机配置里的端点。 */
   customProvider?: boolean
+  /** 附件存放在工作目录之外，只读角色需要显式放行才能读取。 */
+  attachments?: { directories: readonly string[] }
 }
 
 const outputInstructions = (policy: ControlledClaudePolicy): string =>
@@ -59,6 +61,10 @@ export const controlledClaudeArgs = (input: {
 }): string[] => {
   const args = [
     ...permissionArgs(input.policy),
+    ...(input.policy.attachments?.directories ?? []).flatMap((directory) => [
+      '--add-dir',
+      directory,
+    ]),
     // 配置文件里的端点和密钥会覆盖环境变量，混用会把密钥发给另一家服务。
     ...(input.policy.customProvider ? ['--setting-sources', ''] : []),
     '--output-format',

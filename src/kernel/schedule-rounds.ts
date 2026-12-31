@@ -44,6 +44,7 @@ export const prepareConversation = (input: {
   dataDirectory: string
   draft: ConversationDraft
   /** 已有对话时把内容作为新消息发送，否则另开一段。 */
+  switchCli?: 'claude' | 'codex' | 'agy' | undefined
   existing?: Task | undefined
   scheduledFor?: string
 }): (() => { taskId: string; runId: string }) => {
@@ -58,7 +59,7 @@ export const prepareConversation = (input: {
 
   return () => {
     const task = existing
-      ? sendPrompt(store, existing, draft.prompt)
+      ? sendPrompt(store, existing, draft.prompt, input.switchCli)
       : openConversation(store, draft)
 
     const { id } = createTaskRun({
@@ -85,12 +86,18 @@ const reusableTask = (
   return task.archivedAt || full ? undefined : task
 }
 
-const sendPrompt = (store: WorkspaceStore, task: Task, text: string): Task => {
+const sendPrompt = (
+  store: WorkspaceStore,
+  task: Task,
+  text: string,
+  cli?: 'claude' | 'codex' | 'agy',
+): Task => {
   updateTaskRunInput(store, {
     type: 'task.updateRunInput',
     taskId: task.id,
     expectedVersion: task.version,
     supplement: { id: randomUUID(), text },
+    ...(cli ? { cli } : {}),
   })
   return store.get('tasks', task.id, taskSchema)
 }

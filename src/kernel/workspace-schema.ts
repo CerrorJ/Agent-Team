@@ -111,6 +111,8 @@ const migrations: readonly SchemaMigration[] = [
   contractGate(20),
   // v21 角色、模型、任务和 Run 的 CLI 标识允许 agy，旧内核不能解析。
   contractGate(21),
+  // 两条开发线曾共用 v20。合并后的数据还包括交接、附件和插话，请阻止旧内核写入。
+  contractGate(22),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

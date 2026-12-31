@@ -24,6 +24,7 @@ const firstChangedPath = (
 interface ToolInfo {
   toolName: string
   label: string
+  command?: string
   detail?: string
 }
 
@@ -42,7 +43,10 @@ const toolInfo = (item: Record<string, unknown>): ToolInfo | undefined => {
 
   switch (item.type) {
     case 'command_execution':
-      return described('Bash', '运行命令', shortText(item.command))
+      return {
+        ...described('Bash', '运行命令', shortText(item.command)),
+        ...(typeof item.command === 'string' ? { command: item.command } : {}),
+      }
     case 'file_change':
       return described('Edit', '修改文件', firstChangedPath(item))
     case 'web_search':

@@ -12,6 +12,7 @@ import {
   runWorkDirectory,
   validateRunContinuation,
 } from './git-workspace.js'
+import { restoreRunWorktree } from './git-integration.js'
 import {
   fastForwardRunWorktree,
   latestCleanBaseline,
@@ -129,6 +130,7 @@ export const prepareRunWorkspace = (input: {
     // 登记后才初始化 Git 的普通文件夹仍要核对，避免在排队期间换入的仓库里建分支。
     verifyProjectDirectory(input.project)
     if (input.run.resume) {
+      restoreRunWorktree(input.project, input.run)
       validateRunContinuation(input)
       if (input.run.scheduledFor) fastForwardRunWorktree(input.run)
       return

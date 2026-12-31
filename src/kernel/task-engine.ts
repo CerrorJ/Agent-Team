@@ -1,3 +1,4 @@
+import { builtinNames } from './builtin-roles.js'
 import type { ModelProfile } from './product-contracts.js'
 import { modelProfileSchema } from './product-contracts.js'
 import { ProductStore } from './product-store.js'
@@ -15,14 +16,23 @@ export type RunEngine = Pick<Run, 'roleSnapshot' | 'reasoningEffort'>
 
 /**
  * 角色只说明“谁来做”，引擎说明“用什么做”；执行前在这里合成一份固定快照。
- * CLI 随对话创建时确定、之后不再改变（与 Agent-Team 会话锁定 cliId 一致），模型可逐次更换。
+ * 原生会话按 CLI 隔离，用户可以在下一轮切换引擎。
  */
 export const captureTaskEngine = (
   store: WorkspaceStore,
   task: Task,
 ): RunEngine => {
-  const role = store.get('role_versions', task.roleId, roleVersionSchema)
-  const cli = taskCli(store, task, role)
+  const saved = store.get('role_versions', task.roleId, roleVersionSchema)
+  const cli = taskCli(store, task, saved)
+
+  const role = saved.builtin
+    ? {
+        ...saved,
+        builtin: cli,
+        name: builtinNames[cli],
+      }
+    : saved
+
   assertEnginePermission(role, cli)
   const chosen = chosenModel(store, task, cli)
   if (chosen) return withModel(role, cli, chosen)

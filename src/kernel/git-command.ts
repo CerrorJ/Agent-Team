@@ -4,13 +4,21 @@ import { execFileSync } from 'node:child_process'
 export const runGitCommand = (
   cwd: string,
   args: string[],
-  options: { raw?: boolean; input?: string; timeoutMs?: number } = {},
+  options: {
+    indexFile?: string
+    raw?: boolean
+    input?: string
+    timeoutMs?: number
+  } = {},
 ): string => {
   const output = execFileSync(
     'git',
     ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args],
     {
       cwd,
+      ...(options.indexFile
+        ? { env: { ...process.env, GIT_INDEX_FILE: options.indexFile } }
+        : {}),
       encoding: 'utf8',
       shell: false,
       windowsHide: true,

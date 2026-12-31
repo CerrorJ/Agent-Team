@@ -14,7 +14,7 @@ export const isBuiltinRoleCommand = (
   command: BusinessCommand,
 ): command is EnsureBuiltin => command.type === 'role.ensureBuiltin'
 
-const builtinNames: Record<BuiltinCli, string> = {
+export const builtinNames: Record<BuiltinCli, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   agy: 'Google Antigravity',

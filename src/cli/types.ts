@@ -74,6 +74,8 @@ export type CliEvent =
       toolName: string
       label: string
       detail?: string
+      /** 未改写的命令原文；detail 可能只是模型写的说明，核对操作时以此为准。 */
+      command?: string
     }
   // input 仅由能在结束事件里给出最终入参的应用层工具携带，供停止判定使用。
   | { type: 'tool_end'; toolUseId: string; failed: boolean; input?: unknown }

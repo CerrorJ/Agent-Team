@@ -23,6 +23,8 @@ import {
   historySessionSchema,
   taskCompactionSchema,
 } from './conversation-session-contracts.js'
+import { taskIntegrationSchema } from './integration-contracts.js'
+import { attachmentListSchema } from './attachment-contracts.js'
 import { runToolSchema } from '../domain/run-tools.js'
 import { feishuBindingSchema } from './feishu-contracts.js'
 import { skillReferenceSchema } from './skill-contracts.js'
@@ -103,6 +105,11 @@ export const taskSchema = z
     /** 从用户此前的 CLI 会话继续；只在首次执行时接上。 */
     historySession: historySessionSchema.optional(),
     compaction: taskCompactionSchema.optional(),
+    /** 随首条消息提供的附件；后续消息的附件在 supplements 中。 */
+    attachments: attachmentListSchema.optional(),
+    integration: taskIntegrationSchema.optional(),
+    /** 隔离目录已清理、内容留在执行分支；再次执行时重建并清除。 */
+    workspaceReleasedAt: z.string().datetime().optional(),
     status: z.enum(['ready', 'in_progress', 'in_review', 'done']),
     createdAt: z.string().datetime(),
     archivedAt: z.string().datetime().optional(),
@@ -143,6 +150,7 @@ export const runSchema = z
       .array(taskSupplementSchema)
       .max(taskSupplementLimit)
       .optional(),
+    attachmentSnapshot: attachmentListSchema.optional(),
     feedbackSnapshot: z.string().max(20_000).default(''),
     waitingReason: z
       .enum([
