@@ -48,7 +48,7 @@ export const prepareRecordCommand = (input: {
     case 'task.updateRunInput': {
       const attachments = resolveAttachments(
         dataDirectory,
-        command.supplement?.attachmentIds,
+        attachmentIds(command),
       )
 
       return () => updateTaskRunInput(store, command, attachments)
@@ -66,3 +66,7 @@ export const prepareRecordCommand = (input: {
       return prepareProjectDirectory({ store, command })
   }
 }
+
+const attachmentIds = (
+  command: Extract<RecordCommand, { type: 'task.updateRunInput' }>,
+) => command.supplement?.attachmentIds

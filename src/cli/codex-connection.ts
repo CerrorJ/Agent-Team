@@ -74,7 +74,13 @@ export class CodexConnection implements InteractiveConnection {
         'turn/start',
         {
           threadId,
-          input: textInput(request.prompt),
+          input: [
+            ...textInput(request.prompt),
+            ...(request.images ?? []).map(({ path }) => ({
+              type: 'localImage',
+              path,
+            })),
+          ],
           ...(request.reasoningEffort
             ? { effort: request.reasoningEffort }
             : {}),

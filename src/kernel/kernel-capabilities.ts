@@ -45,4 +45,5 @@ export const kernelCapabilities = [
   'attachments',
   'run-steer',
   'agy-acp',
+  'cli-execution-profile',
 ] as const

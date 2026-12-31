@@ -9,7 +9,11 @@ import { runSessionId } from './conversation-resume.js'
 import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
 import { runToolContext } from './run-tools.js'
-import { attachmentContext } from './attachment-store.js'
+import {
+  attachmentContext,
+  nativeImages,
+  attachmentSource,
+} from './attachment-store.js'
 import { activityDetail } from './activity-detail.js'
 import { recordLiveCli } from './live-cli.js'
 import { changeLiveInput } from './live-input.js'
@@ -32,6 +36,11 @@ export const buildRunCliOptions = (input: {
   const sessionId = runSessionId(run)
   return {
     ...runtime,
+    images: nativeImages(
+      input.dataDirectory,
+      run,
+      attachmentSource(store, run),
+    ),
     cwd: run.workDirectory,
     signal: controller.signal,
     timeoutMs: segmentTimeoutMs,

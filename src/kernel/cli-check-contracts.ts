@@ -43,6 +43,24 @@ export const cliCheckResultSchema = z
       .regex(/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/)
       .max(64)
       .optional(),
+    /** 仅版本探针返回桌面适配层的预期能力；登录、模型与实际握手仍待验证。 */
+    execution: z
+      .object({
+        minimum: z.string().regex(/^\d+\.\d+\.\d+$/),
+        writable: z.enum([
+          'stream-json',
+          'app-server',
+          'acp',
+          'once',
+          'unsupported',
+        ]),
+        readOnly: z.enum(['stream-json', 'once', 'unsupported']),
+        compact: z.boolean(),
+        images: z.enum(['native', 'negotiated', 'file', 'unsupported']),
+        permissions: z.literal('host-policy'),
+      })
+      .strict()
+      .optional(),
     usage: cliUsageSchema.optional(),
     models: z
       .array(

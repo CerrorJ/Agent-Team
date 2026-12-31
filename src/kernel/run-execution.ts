@@ -56,26 +56,22 @@ export const executeQueuedRun = async (
     const access = runAccess(store, run, input.dataDirectory, handoff)
     const runtime = await executionModel(run, input.credentials, access)
 
-    run = prepareExecutionDirectory({
-      store,
-      run: assertStillPreparing({ store, run, controller }),
-      dataDirectory: input.dataDirectory,
-    })
+    run = prepareExecutionDirectory(input, run)
     staged = run
     prepareRunSkills({ store, run, dataDirectory: input.dataDirectory })
     assertReadOnlyConfig(run)
     controller.signal.throwIfAborted()
     const segmentId = markRunning(store, run)
 
-    const options = {
-      ...input,
-      run,
-      segmentId,
-      runtime,
-      handoff: handoff?.prompt,
-    }
-
-    const result = await execute(buildRunCliOptions(options))
+    const result = await execute(
+      buildRunCliOptions({
+        ...input,
+        run,
+        segmentId,
+        runtime,
+        handoff: handoff?.prompt,
+      }),
+    )
 
     await closeLiveInput(store, runId)
     backendLimits.clear(run.roleSnapshot)
@@ -173,12 +169,16 @@ const prepareInputs = (store: WorkspaceStore, run: Run): Run => {
   return prepared
 }
 
-const prepareExecutionDirectory = (input: {
-  store: WorkspaceStore
-  run: Run
-  dataDirectory: string
-}): Run => {
-  const { store, run, dataDirectory } = input
+const prepareExecutionDirectory = (
+  input: {
+    store: WorkspaceStore
+    controller: AbortController
+    dataDirectory: string
+  },
+  prepared: Run,
+): Run => {
+  const { store, controller, dataDirectory } = input
+  const run = assertStillPreparing({ store, controller, run: prepared })
   const project = store.get('projects', run.projectId, projectSchema)
   if (run.continuation) {
     validateWorkspaceContinuation({ project, run, dataDirectory })

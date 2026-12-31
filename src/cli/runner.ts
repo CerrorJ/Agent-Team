@@ -16,6 +16,7 @@ import type { CliAdapter, CliEvent, CliRunResult } from './types.js'
 export { ProviderCliError } from './provider-attempts.js'
 
 export interface RunCliOptions {
+  images?: readonly import('./interactive.js').InputImage[]
   environment?: 'inherit' | 'isolated'
   onProcessStop?: (result: ProcessStopReport) => void
   /** 宿主可替换进程终止端口以验证系统失败；桌面生产路径始终使用默认实现。 */

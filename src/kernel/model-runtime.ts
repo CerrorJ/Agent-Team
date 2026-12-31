@@ -35,7 +35,7 @@ export const executionModel = async (
     return {
       adapter: new AgyAdapter(policy.appTools),
       env: {
-        ...(role.model ? { AGY_MODEL: role.model } : {}),
+        ...agyModel(role.model),
         ...effortEnvironment(run),
       },
     }
@@ -121,3 +121,6 @@ const validateSecret = (value: unknown): string => {
     throw new Error('MODEL_CREDENTIAL_REQUIRED')
   return value
 }
+
+const agyModel = (model: string): Record<string, string> =>
+  model ? { AGY_MODEL: model } : {}

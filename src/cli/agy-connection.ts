@@ -70,6 +70,8 @@ export class AgyConnection implements InteractiveConnection {
       this.prompt(
         request.prompt +
           '\n\n宿主工具规则：审批、澄清和派活请使用 agent_team 的对应工具。管理定时任务只能使用 mcp_agent_team_schedule_manage，禁止使用内置 schedule。工具不可用时说明原因。',
+        undefined,
+        request.images,
       )
     } catch (error) {
       this.fail(error)
@@ -106,12 +108,23 @@ export class AgyConnection implements InteractiveConnection {
     this.prompt(next.text, next.resolve)
   }
 
-  private prompt(text: string, receipt?: Receipt): void {
+  private prompt(
+    text: string,
+    receipt?: Receipt,
+    images: OpenRequest['images'] = [],
+  ): void {
     this.pending++
     void this.rpc
       .request('session/prompt', {
         sessionId: this.sessionId,
-        prompt: [{ type: 'text', text }],
+        prompt: [
+          { type: 'text', text },
+          ...images.map(({ mimeType, bytes }) => ({
+            type: 'image',
+            mimeType,
+            data: bytes.toString('base64'),
+          })),
+        ],
       })
       .then(
         (response) => this.completed(response),

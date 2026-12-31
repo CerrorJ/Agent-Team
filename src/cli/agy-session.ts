@@ -1,4 +1,4 @@
-import { versionAtLeast } from './cli-version.js'
+import { minimumInteractiveVersion, versionAtLeast } from './cli-version.js'
 import type { OpenRequest } from './interactive.js'
 import { isRecord, type JsonRpcClient } from './json-rpc-client.js'
 import type { TrustedAppTools } from './trusted-app-tools.js'
@@ -19,12 +19,19 @@ export const initializeAgy = async (rpc: JsonRpcClient) => {
     !isRecord(response) ||
     response.protocolVersion !== 1 ||
     !isRecord(response.agentInfo) ||
-    !versionAtLeast(String(response.agentInfo.version), [1, 5, 18]) ||
+    !versionAtLeast(
+      String(response.agentInfo.version),
+      minimumInteractiveVersion.agy,
+    ) ||
     !isRecord(response.agentCapabilities)
   )
     throw new Error('请使用支持 ACP v1 的 Antigravity CLI 1.5.18 或更新版本')
   const capabilities = response.agentCapabilities.sessionCapabilities
-  return isRecord(capabilities) ? capabilities : {}
+  const prompts = response.agentCapabilities.promptCapabilities
+  return {
+    session: isRecord(capabilities) ? capabilities : {},
+    image: isRecord(prompts) && prompts.image === true,
+  }
 }
 
 const mcpServer = (tools: TrustedAppTools) => ({
@@ -40,7 +47,9 @@ export const openAgySession = async (
   request: OpenRequest,
   tools: TrustedAppTools,
 ) => {
-  const capabilities = await initializeAgy(rpc)
+  const { session: capabilities, image } = await initializeAgy(rpc)
+  if (request.images?.length && !image)
+    throw new Error('Antigravity 当前版本未声明图片输入支持，未发送任务')
   const { sessionId, cwd } = request
   if (sessionId && !isRecord(capabilities.resume))
     throw new Error('Antigravity 无法续接会话')

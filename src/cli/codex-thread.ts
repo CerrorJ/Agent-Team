@@ -1,4 +1,4 @@
-import { versionAtLeast } from './cli-version.js'
+import { minimumInteractiveVersion, versionAtLeast } from './cli-version.js'
 import { WorkNotStartedError, type OpenRequest } from './interactive.js'
 import {
   isRecord,
@@ -12,7 +12,7 @@ const handshakeTimeoutMs = 20_000
 const openTimeoutMs = 60_000
 
 /** 已对照该版本导出的协议核实；更早的版本可能缺少中途插话的回显。 */
-const oldestVersion = [0, 172, 0] as const
+const oldestVersion = minimumInteractiveVersion.codex
 
 /** 与 exec 的 --dangerously-bypass-approvals-and-sandbox 相同。 */
 const fullAccess = {

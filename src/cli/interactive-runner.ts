@@ -75,6 +75,7 @@ class InteractiveSegment {
     const { adapter, env, environment, cwd, sessionId } = options
     this.request = {
       prompt: options.prompt,
+      images: options.images,
       cwd,
       ...(sessionId ? { sessionId } : {}),
       ...cliModelOptions(adapter.id, env),

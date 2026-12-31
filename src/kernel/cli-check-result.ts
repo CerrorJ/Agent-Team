@@ -1,3 +1,7 @@
+import {
+  minimumInteractiveVersion,
+  versionAtLeast,
+} from '../cli/cli-version.js'
 import type { CliCheckInput, CliCheckResult } from './cli-check-contracts.js'
 import { cliCheckResultSchema } from './cli-check-contracts.js'
 import { readCliModels } from './cli-model-probe.js'
@@ -93,7 +97,12 @@ const readVersion = (cli: CliCheckInput['cli'], outcome: CliProbeOutcome) => {
 
   const version = outcome.output.trim().match(expression)?.[1]
   if (outcome.exitCode === 0 && version && version.length <= 64)
-    return { state: 'passed', code: 'CLI_VERSION_READ', version }
+    return {
+      state: 'passed',
+      code: 'CLI_VERSION_READ',
+      version,
+      execution: executionProfile(cli, version),
+    }
   return { state: 'failed', code: 'CLI_CHECK_OUTPUT_INVALID' }
 }
 
@@ -135,5 +144,43 @@ const failureResult = (failure: NonNullable<CliProbeOutcome['failure']>) => {
   return {
     state: failure === 'unavailable' ? 'unavailable' : 'failed',
     code: codes[failure],
+  }
+}
+
+const executionProfile = (
+  cli: CliCheckInput['cli'],
+  version: string,
+): CliCheckResult['execution'] => {
+  const threshold = minimumInteractiveVersion[cli]
+  const live = versionAtLeast(version, threshold)
+
+  const base = {
+    minimum: threshold.join('.'),
+    permissions: 'host-policy' as const,
+  }
+
+  if (cli === 'agy')
+    return {
+      ...base,
+      writable: live ? 'acp' : 'unsupported',
+      readOnly: 'unsupported',
+      compact: false,
+      images: live ? 'negotiated' : 'unsupported',
+    }
+  if (cli === 'codex')
+    return {
+      ...base,
+      writable: live ? 'app-server' : 'once',
+      readOnly: 'once',
+      compact: true,
+      images: 'native',
+    }
+  const mode = live ? 'stream-json' : 'once'
+  return {
+    ...base,
+    writable: mode,
+    readOnly: mode,
+    compact: true,
+    images: live ? 'native' : 'file',
   }
 }

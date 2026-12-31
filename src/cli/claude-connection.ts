@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { ClaudeTurns, isRequest } from './claude-turns.js'
-import { versionAtLeast } from './cli-version.js'
+import { minimumInteractiveVersion, versionAtLeast } from './cli-version.js'
 import {
   WorkNotStartedError,
   type CliMessage,
@@ -16,7 +16,7 @@ import type { CliEvent } from './types.js'
 type Fields = Record<string, unknown>
 
 /** 送达回显、撤回与生命周期事件已在此版本实测；更早的版本不使用双向执行。 */
-const oldestVersion = [2, 1, 332] as const
+const oldestVersion = minimumInteractiveVersion.claude
 
 const handshakeTimeoutMs = 60_000
 
@@ -58,7 +58,11 @@ export class ClaudeConnection implements InteractiveConnection {
     await new Promise<void>((resolve) => {
       this.started = resolve
       this.working = true
-      this.firstMessage = this.writeMessage(request.prompt)
+      this.firstMessage = this.writeMessage(
+        request.prompt,
+        randomUUID(),
+        request.images,
+      )
     })
   }
 
@@ -140,10 +144,27 @@ export class ClaudeConnection implements InteractiveConnection {
     return id
   }
 
-  private writeMessage(text: string, uuid: string = randomUUID()): string {
+  private writeMessage(
+    text: string,
+    uuid: string = randomUUID(),
+    images: OpenRequest['images'] = [],
+  ): string {
     this.write({
       type: 'user',
-      message: { role: 'user', content: [{ type: 'text', text }] },
+      message: {
+        role: 'user',
+        content: [
+          { type: 'text', text },
+          ...images.map(({ mimeType, bytes }) => ({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: mimeType,
+              data: bytes.toString('base64'),
+            },
+          })),
+        ],
+      },
       parent_tool_use_id: null,
       uuid,
     })

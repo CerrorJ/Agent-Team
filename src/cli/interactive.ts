@@ -19,7 +19,13 @@ export interface CliMessage {
  */
 export type SendOutcome = 'delivered' | 'rejected' | 'unknown'
 
+export interface InputImage {
+  path: string
+  mimeType: string
+  bytes: Buffer
+}
 export interface OpenRequest {
+  images?: readonly InputImage[] | undefined
   prompt: string
   cwd: string
   /** 缺省为新会话。 */
