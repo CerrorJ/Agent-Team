@@ -36,7 +36,7 @@ export const inspectWorkspaceEnvironment = (input: {
     checkedAt: new Date().toISOString(),
     checks,
     authentication: 'unchecked',
-    tools: (['git', 'codex', 'claude'] as const).map((id) => ({
+    tools: (['git', 'codex', 'claude', 'agy'] as const).map((id) => ({
       id,
       found: discoverTool(id),
       version: 'unchecked',

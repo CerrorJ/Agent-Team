@@ -12,12 +12,37 @@ export const backendEndpoint = (
   env: Record<string, string> = {},
 ): string => {
   const effective = { ...process.env, ...env }
+  if (cliId === 'agy') return 'agy:default'
   return (
     (cliId === 'claude'
       ? effective.ANTHROPIC_BASE_URL
       : (effective.OPENAI_BASE_URL ?? effective.CODEX_BASE_URL)) ||
     `${cliId}:default`
   )
+}
+
+const scopeDetails = (cli: CliId, env: NodeJS.ProcessEnv) => {
+  switch (cli) {
+    case 'agy':
+      return {
+        credential: env.GEMINI_API_KEY,
+        model: env.AGY_MODEL,
+        home: env.HOME ?? env.USERPROFILE,
+      }
+    case 'claude':
+      return {
+        credential: env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY,
+        model: env.ANTHROPIC_MODEL,
+        home: env.CLAUDE_CONFIG_DIR,
+      }
+    case 'codex':
+      return {
+        credential:
+          env.WEFTPILOT_MODEL_SECRET || env.OPENAI_API_KEY || env.CODEX_API_KEY,
+        model: env.OPENAI_MODEL || env.CODEX_MODEL,
+        home: env.CODEX_HOME,
+      }
+  }
 }
 
 export const backendScopeKey = (
@@ -27,25 +52,14 @@ export const backendScopeKey = (
 ): string => {
   const effective = { ...process.env, ...env }
 
-  const credential =
-    cliId === 'claude'
-      ? effective.ANTHROPIC_AUTH_TOKEN || effective.ANTHROPIC_API_KEY
-      : effective.WEFTPILOT_MODEL_SECRET ||
-        effective.OPENAI_API_KEY ||
-        effective.CODEX_API_KEY
-
-  const model =
-    cliId === 'claude'
-      ? effective.ANTHROPIC_MODEL
-      : effective.OPENAI_MODEL || effective.CODEX_MODEL
+  const { credential, model, home } = scopeDetails(cliId, effective)
 
   // 未显式传凭证时，同 CLI 的本机登录视为共享账号；quota group 可跨端点显式合并。
   const account = effective.AGENT_TEAM_QUOTA_GROUP
     ? ['quota-group', effective.AGENT_TEAM_QUOTA_GROUP]
     : [
         backendEndpoint(cliId, env).replace(/\/$/, ''),
-        credential ||
-          `${cliId}:local-login:${(cliId === 'codex' ? effective.CODEX_HOME : effective.CLAUDE_CONFIG_DIR) || 'default'}`,
+        credential || `${cliId}:local-login:${home || 'default'}`,
       ]
 
   return createHash('sha256')

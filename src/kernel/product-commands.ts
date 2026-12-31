@@ -104,6 +104,8 @@ const validateModel = (
     return
   }
 
+  if (command.cli === 'agy') throw new Error('MODEL_CONFIG_INVALID')
+
   const provider =
     command.cli === 'codex' ? 'openai-compatible' : 'anthropic-compatible'
 

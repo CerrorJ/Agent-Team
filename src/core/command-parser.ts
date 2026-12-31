@@ -17,7 +17,7 @@ const COMPACT_RE = /^(?:@.+?\s+)?\/compact(?:\s+([\s\S]+?))?\s*$/
 const SCHEDULE_RE = /^(?:@.+?\s+)?\/schedule(?:\s+([\s\S]+?))?\s*$/
 const SCHEDULES_RE = /^(?:@.+?\s+)?\/schedules\s*$/
 const MODEL_RE = /^(?:@.+?\s+)?\/(?:model|config)(?:\s+([\s\S]+?))?\s*$/
-const CLI_REQUEST_RE = /^(?:@.+?\s+)?\/(claude|codex)(?:\s+([\s\S]*))?$/
+const CLI_REQUEST_RE = /^(?:@.+?\s+)?\/(claude|codex|agy)(?:\s+([\s\S]*))?$/
 
 // 「帮我运行 /status 看看」不会被当成命令,文本必须符合「可选的 @提及 + 一条受支持命令」，解析才会成功
 export const parseCommand = (text: string): SlashCommand | undefined => {

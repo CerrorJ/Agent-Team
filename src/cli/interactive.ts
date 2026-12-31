@@ -42,7 +42,7 @@ export class WorkNotStartedError extends Error {
 export interface InteractiveConnection {
   /** 启动或续接会话并送入首条消息；返回即表示模型已开始工作。 */
   open(request: OpenRequest): Promise<void>
-  /** 向正在进行的工作追加一条消息；请求在返回前已同步写出，多条消息因此保持顺序。 */
+  /** 向正在进行的工作追加一条消息；连接须按调用顺序送入，尚未写出就断开时返回 rejected。 */
   send(message: CliMessage): Promise<SendOutcome>
   /** 请求中断；true 只表示 CLI 报告工作已停下，不能代替进程结束的证据。 */
   interrupt(): Promise<boolean>
@@ -69,7 +69,10 @@ export interface InteractivePlan {
   args: string[]
   /** 会话与模型只能在启动时指定的 CLI 用它补充参数。 */
   sessionArgs?: (request: OpenRequest) => string[]
-  connect(host: ConnectionHost): InteractiveConnection
+  connect(
+    host: ConnectionHost,
+    env?: Record<string, string>,
+  ): InteractiveConnection
 }
 
 export type LiveSession = Pick<InteractiveConnection, 'send'>

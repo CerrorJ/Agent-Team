@@ -61,6 +61,9 @@ export const claudeUsageCheckResult = (
   })
 
 const modelState = (cli: CliCheckInput['cli'], outcome: CliProbeOutcome) => {
+  if (cli === 'agy')
+    return { state: 'unavailable', code: 'CLI_MODELS_UNAVAILABLE' }
+
   const models =
     outcome.exitCode === 0 ? readCliModels(cli, outcome.output) : []
 
@@ -75,15 +78,18 @@ const usageState = (usage: CliUsage | undefined) =>
     : { state: 'unavailable', code: 'CLI_USAGE_UNAVAILABLE' }
 
 const readSignIn = (cli: CliCheckInput['cli'], outcome: CliProbeOutcome) => {
+  if (cli === 'agy') return undefined
   if (cli === 'codex') return readCodexSignIn(outcome)
   return readClaudeSignIn(outcome)
 }
 
 const readVersion = (cli: CliCheckInput['cli'], outcome: CliProbeOutcome) => {
   const expression =
-    cli === 'codex'
-      ? /^codex-cli (\d+\.\d+\.\d+(?:[-+][\w.-]+)?)\s*$/
-      : /^(\d+\.\d+\.\d+(?:[-+][\w.-]+)?) \(Claude Code\)\s*$/
+    cli === 'agy'
+      ? /^(\d+\.\d+\.\d+)$/
+      : cli === 'codex'
+        ? /^codex-cli (\d+\.\d+\.\d+(?:[-+][\w.-]+)?)\s*$/
+        : /^(\d+\.\d+\.\d+(?:[-+][\w.-]+)?) \(Claude Code\)\s*$/
 
   const version = outcome.output.trim().match(expression)?.[1]
   if (outcome.exitCode === 0 && version && version.length <= 64)

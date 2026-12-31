@@ -1,3 +1,4 @@
+import { listAgySessions } from './agy-history.js'
 import { createReadStream } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -293,6 +294,7 @@ const listCodexSessions = (
 export const listNativeCliSessions = (
   options: ListNativeCliSessionsOptions,
 ): Promise<CliSessionSummary[]> => {
+  if (options.adapter.id === 'agy') return listAgySessions(options)
   return options.adapter.id === 'claude'
     ? listClaudeSessions(options)
     : listCodexSessions(options)

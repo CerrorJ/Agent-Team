@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLI_IDS } from '../cli/types.js'
 import { cliUsageSchema } from './live-cli-contracts.js'
 
 export const modelEffortSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
@@ -6,7 +7,7 @@ export const modelEffortSchema = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
 /** 仅允许内置的只读命令；渠道不能提交命令参数、环境变量、路径或登录凭据。 */
 export const cliCheckInputSchema = z
   .object({
-    cli: z.enum(['codex', 'claude']),
+    cli: z.enum(CLI_IDS),
     check: z.enum(['version', 'sign-in', 'usage', 'models']),
   })
   .strict()

@@ -1,7 +1,14 @@
 import { armTimeout } from './timeout.js'
 
 /** 对方明确拒绝了请求。 */
-export class RpcRejectedError extends Error {}
+export class RpcRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly code?: unknown,
+  ) {
+    super(message)
+  }
+}
 
 /** 没有等到答复：超时或连接断开，不能判断对方是否已经处理。 */
 export class RpcUnansweredError extends Error {}
@@ -34,6 +41,7 @@ export class JsonRpcClient {
 
   constructor(
     private readonly peer: {
+      jsonrpc?: '2.0'
       write: (line: string) => void
       notified: (method: string, params: Params) => void
       /** 返回要答复的结果；undefined 表示不支持该请求。 */
@@ -57,8 +65,8 @@ export class JsonRpcClient {
     })
   }
 
-  notify(method: string): void {
-    this.send({ method })
+  notify(method: string, params?: Params): void {
+    this.send({ method, params })
   }
 
   receive(line: string): void {
@@ -95,7 +103,12 @@ export class JsonRpcClient {
     const call = this.take(Number(message.id))
     if (!call) return
     if (!isRecord(message.error)) return call.resolve(message.result)
-    call.reject(new RpcRejectedError(String(message.error.message ?? '')))
+    call.reject(
+      new RpcRejectedError(
+        String(message.error.message ?? ''),
+        message.error.code,
+      ),
+    )
   }
 
   private take(id: number): PendingCall | undefined {
@@ -106,6 +119,9 @@ export class JsonRpcClient {
   }
 
   private send(message: Params): void {
-    if (!this.closed) this.peer.write(JSON.stringify(message))
+    if (!this.closed)
+      this.peer.write(
+        JSON.stringify({ jsonrpc: this.peer.jsonrpc, ...message }),
+      )
   }
 }

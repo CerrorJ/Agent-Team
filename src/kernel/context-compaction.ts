@@ -54,6 +54,7 @@ const currentSession = (store: WorkspaceStore, task: Task) => {
   const source = resumableRun(store, task)
   if (!source) throw new Error('COMPACTION_SESSION_MISSING')
   const { roleSnapshot } = captureTaskEngine(store, task)
+  if (roleSnapshot.cli === 'agy') throw new Error('CAPABILITY_UNSUPPORTED')
   const resume = createResume({ store, source, task, role: roleSnapshot })
   if (!resume.sessionId) throw new Error('COMPACTION_SESSION_MISSING')
   return { sourceRunId: resume.sourceRunId, sessionId: resume.sessionId }

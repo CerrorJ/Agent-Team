@@ -1,3 +1,4 @@
+import { AgyAdapter } from './agy-adapter.js'
 import { ClaudeAdapter } from './claude-adapter.js'
 import { CodexAdapter } from './codex-adapter.js'
 import { codexRoleProvider } from './codex-provider.js'
@@ -7,6 +8,7 @@ import type { CliAdapter, CliId } from './types.js'
 const adapters: Record<CliId, CliAdapter> = {
   claude: new ClaudeAdapter(),
   codex: new CodexAdapter(),
+  agy: new AgyAdapter(),
 }
 
 /** 执行任务时传入角色的变量，使单独配置的 Codex 模型服务生效。 */
@@ -22,6 +24,6 @@ export const listCliAdapters = (): CliAdapter[] => Object.values(adapters)
 
 export const parseCliId = (value: string | undefined): CliId => {
   if (!value) return 'claude'
-  if (value === 'claude' || value === 'codex') return value
-  throw new Error(`不支持的 DEFAULT_CLI: ${value}，请填写 claude 或 codex`)
+  if (value === 'claude' || value === 'codex' || value === 'agy') return value
+  throw new Error(`不支持的 DEFAULT_CLI: ${value}，请填写 claude、codex 或 agy`)
 }

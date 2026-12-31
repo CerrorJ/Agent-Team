@@ -109,6 +109,8 @@ const migrations: readonly SchemaMigration[] = [
   { version: 19, apply: initializeFeishuTopicSchema },
   // v20 任务及 Run 的消息记录执行中插话的送达情况，旧内核会拒绝新字段。
   contractGate(20),
+  // v21 角色、模型、任务和 Run 的 CLI 标识允许 agy，旧内核不能解析。
+  contractGate(21),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

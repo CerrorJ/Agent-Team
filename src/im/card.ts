@@ -1589,7 +1589,13 @@ export const buildBotModelConfigCard = (
   const currentCliId: CliId =
     selectedCliId ?? selectedBot?.defaultCliId ?? 'claude'
 
-  const currentCliName = currentCliId === 'claude' ? 'Claude Code' : 'Codex'
+  const currentCliName =
+    currentCliId === 'agy'
+      ? 'Antigravity'
+      : currentCliId === 'claude'
+        ? 'Claude Code'
+        : 'Codex'
+
   const isDefaultCli = selectedBot?.defaultCliId === currentCliId
 
   const formatSourceBadge = (source?: string): string => {
@@ -1684,26 +1690,24 @@ export const buildBotModelConfigCard = (
       tag: 'column_set',
       flex_mode: 'none',
       horizontal_spacing: '8px',
-      columns: [
-        {
+      columns: (['claude', 'codex', 'agy'] as const).map((id) => {
+        const name = {
+          claude: 'Claude Code',
+          codex: 'Codex',
+          agy: 'Antigravity',
+        }[id]
+
+        const selected = currentCliId === id
+        const content = `${selected ? '● ' : ''}${name}${selectedBot?.defaultCliId === id ? ' (默认)' : ''}`
+        return {
           tag: 'column',
           width: 'weighted',
           weight: 1,
           elements: [
             {
               tag: 'button',
-              text: {
-                tag: 'plain_text',
-                content:
-                  currentCliId === 'claude'
-                    ? selectedBot?.defaultCliId === 'claude'
-                      ? '● Claude Code (默认)'
-                      : '● Claude Code'
-                    : selectedBot?.defaultCliId === 'claude'
-                      ? 'Claude Code (默认)'
-                      : 'Claude Code',
-              },
-              type: currentCliId === 'claude' ? 'primary' : 'default',
+              text: { tag: 'plain_text', content },
+              type: selected ? 'primary' : 'default',
               width: 'fill',
               size: 'small',
               behaviors: [
@@ -1712,48 +1716,14 @@ export const buildBotModelConfigCard = (
                   value: {
                     action: 'switch_bot_cli_tab',
                     targetBotId: currentBotId,
-                    targetCliId: 'claude',
+                    targetCliId: id,
                   },
                 },
               ],
             },
           ],
-        },
-        {
-          tag: 'column',
-          width: 'weighted',
-          weight: 1,
-          elements: [
-            {
-              tag: 'button',
-              text: {
-                tag: 'plain_text',
-                content:
-                  currentCliId === 'codex'
-                    ? selectedBot?.defaultCliId === 'codex'
-                      ? '● Codex (默认)'
-                      : '● Codex'
-                    : selectedBot?.defaultCliId === 'codex'
-                      ? 'Codex (默认)'
-                      : 'Codex',
-              },
-              type: currentCliId === 'codex' ? 'primary' : 'default',
-              width: 'fill',
-              size: 'small',
-              behaviors: [
-                {
-                  type: 'callback',
-                  value: {
-                    action: 'switch_bot_cli_tab',
-                    targetBotId: currentBotId,
-                    targetCliId: 'codex',
-                  },
-                },
-              ],
-            },
-          ],
-        },
-      ],
+        }
+      }),
     },
     { tag: 'hr' },
     {
@@ -1763,10 +1733,19 @@ export const buildBotModelConfigCard = (
         `**配置目标**：\`${currentBotId}\` · \`${currentCliName}\`${isDefaultCli ? ' (角色默认引擎)' : ''}`,
         `**当前生效模型**：${modelDisplay}`,
         `**思考/推理等级**：${thinkingDisplay}`,
-        `**当前服务地址**：${baseUrlDisplay}`,
-        `**密钥状态**：${apiKeyDisplay}`,
+        ...(currentCliId === 'agy'
+          ? [
+              '登录由本机 agy 管理。模型和思考等级可通过角色的 AGY_MODEL 和 AGY_THOUGHT_LEVEL 设置。',
+            ]
+          : [
+              `**当前服务地址**：${baseUrlDisplay}`,
+              `**密钥状态**：${apiKeyDisplay}`,
+            ]),
       ].join('\n'),
     },
+  ]
+
+  const controls: Record<string, unknown>[] = [
     { tag: 'hr' },
     {
       tag: 'form',
@@ -2004,7 +1983,7 @@ export const buildBotModelConfigCard = (
     body: {
       direction: 'vertical',
       vertical_spacing: '12px',
-      elements,
+      elements: currentCliId === 'agy' ? elements : [...elements, ...controls],
     },
   }
 }

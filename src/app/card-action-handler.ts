@@ -29,6 +29,13 @@ import { fetchAvailableModels } from '../core/model-fetcher.js'
 import type { CollaborationService } from './collaboration-service.js'
 import type { AppRuntime } from './runtime.js'
 
+const modelTab = (value: unknown, fallback: CliId): CliId =>
+  value === 'claude' || value === 'codex' || value === 'agy' ? value : fallback
+
+const agyNotice = {
+  toast: { type: 'info' as const, content: 'Antigravity 使用本机 CLI 配置。' },
+}
+
 export const scheduleApprovalContinuation = async (options: {
   runtime: AppRuntime
   config: BotConfig
@@ -512,11 +519,10 @@ export const createCardActionHandler = (options: {
         }
       }
 
-      const selectedCliId: CliId =
-        action.value.targetCliId === 'codex' ||
-        action.value.targetCliId === 'claude'
-          ? (action.value.targetCliId as CliId)
-          : targetBot.defaultCliId
+      const selectedCliId = modelTab(
+        action.value.targetCliId,
+        targetBot.defaultCliId,
+      )
 
       const effectiveConfig = runtime.modelConfigStore.getEffectiveConfig(
         targetBot,
@@ -562,8 +568,7 @@ export const createCardActionHandler = (options: {
         }
       }
 
-      const selectedCliId: CliId =
-        action.value.targetCliId === 'codex' ? 'codex' : 'claude'
+      const selectedCliId = modelTab(action.value.targetCliId, 'claude')
 
       const effectiveConfig = runtime.modelConfigStore.getEffectiveConfig(
         targetBot,
@@ -604,12 +609,8 @@ export const createCardActionHandler = (options: {
         }
       }
 
-      const cliId: CliId =
-        action.value.cliId === 'codex'
-          ? 'codex'
-          : action.value.cliId === 'claude'
-            ? 'claude'
-            : targetBot.defaultCliId
+      const cliId = modelTab(action.value.cliId, targetBot.defaultCliId)
+      if (cliId === 'agy') return agyNotice
 
       const baseUrl =
         typeof action.formValue.base_url === 'string'
@@ -703,12 +704,8 @@ export const createCardActionHandler = (options: {
         }
       }
 
-      const cliId: CliId =
-        action.value.cliId === 'codex'
-          ? 'codex'
-          : action.value.cliId === 'claude'
-            ? 'claude'
-            : targetBot.defaultCliId
+      const cliId = modelTab(action.value.cliId, targetBot.defaultCliId)
+      if (cliId === 'agy') return agyNotice
 
       await runtime.modelConfigStore.reset(
         botId,
@@ -762,12 +759,8 @@ export const createCardActionHandler = (options: {
         }
       }
 
-      const cliId: CliId =
-        action.value.cliId === 'codex'
-          ? 'codex'
-          : action.value.cliId === 'claude'
-            ? 'claude'
-            : targetBot.defaultCliId
+      const cliId = modelTab(action.value.cliId, targetBot.defaultCliId)
+      if (cliId === 'agy') return agyNotice
 
       const effectiveConfig = runtime.modelConfigStore.getEffectiveConfig(
         targetBot,
@@ -908,14 +901,12 @@ export const createCardActionHandler = (options: {
 
       const targetBot = runtime.teamRegistry.members.find((m) => m.id === botId)
 
-      const cliId: CliId =
-        action.value.cliId === 'codex'
-          ? 'codex'
-          : action.value.cliId === 'claude'
-            ? 'claude'
-            : (targetBot?.defaultCliId ?? 'claude')
+      const cliId = modelTab(
+        action.value.cliId,
+        targetBot?.defaultCliId ?? 'claude',
+      )
 
-      const cliName = cliId === 'claude' ? 'Claude Code' : 'Codex'
+      const cliName = getCliAdapter(cliId).displayName
 
       return {
         toast: { type: 'info', content: '已关闭模型配置面板。' },

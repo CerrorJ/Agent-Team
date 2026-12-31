@@ -17,7 +17,7 @@ export const CLAUDE_REQUEST_APPROVAL_TOOL_NAME = `mcp__agent_team__${REQUEST_APP
 export const CLAUDE_SCHEDULE_MANAGE_TOOL_NAME = `mcp__agent_team__${SCHEDULE_MANAGE_TOOL_NAME}`
 
 // 启动应用层 MCP 服务的命令行：开发态直接跑 .ts（借根目录的 tsx），编译产物用 node 跑 .js
-const serverInvocation = (): { command: string; args: string[] } => {
+export const serverInvocation = (): { command: string; args: string[] } => {
   const runningFromTypeScript = import.meta.url.endsWith('.ts')
 
   const server = fileURLToPath(
@@ -75,12 +75,14 @@ const CODEX_MCP_PROFILE = 'agent-team-runtime'
 
 // Codex 启动 MCP 服务时只保留少数系统变量，其余要按名字列出才会转交。
 // 这里只写名字；多个任务共用同一份 profile，值由各自的 Codex 进程提供。
-const codexForwardedVariables = JSON.stringify([
+export const appToolEnvKeys = [
   'AGENT_TEAM_CHAT_ID',
   'AGENT_TEAM_OWNER_OPEN_ID',
   'SCHEDULE_API_PORT',
   'SCHEDULE_API_TOKEN',
-])
+] as const
+
+const codexForwardedVariables = JSON.stringify(appToolEnvKeys)
 
 const writeCodexMcpProfile = (invocation: {
   command: string
@@ -124,3 +126,12 @@ export const codexAppToolArgs = (): string[] => {
   const invocation = serverInvocation()
   return ['--profile', writeCodexMcpProfile(invocation)]
 }
+
+export const appToolNames: readonly string[] = [
+  CLARIFICATION_TOOL_NAME,
+  PRODUCT_SPEC_TOOL_NAME,
+  DISPATCH_TASK_TOOL_NAME,
+  REQUEST_APPROVAL_TOOL_NAME,
+  SCHEDULE_MANAGE_TOOL_NAME,
+  PLAN_REVIEW_TOOL_NAME,
+]

@@ -85,12 +85,15 @@ class InteractiveSegment {
       env: { ...cliEnvironment(environment), ...env },
       stdio: ['pipe', 'pipe', 'pipe'],
     })
-    this.connection = plan.connect({
-      write: (line) => this.write(line),
-      emit: (event) => this.emit(event),
-      finished: (how) => this.finished(how),
-      drain: () => this.drain(),
-    })
+    this.connection = plan.connect(
+      {
+        write: (line) => this.write(line),
+        emit: (event) => this.emit(event),
+        finished: (how) => this.finished(how),
+        drain: () => this.drain(),
+      },
+      env,
+    )
     this.gate = createStopToolGate({
       toolNames: options.stopToolNames ?? [],
       confirmation: adapter.stopToolConfirmation ?? 'start',

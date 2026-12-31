@@ -14,7 +14,7 @@ import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { RoleReadinessStore } from './role-readiness-store.js'
 import { SkillStore } from './skill-store.js'
-import { resolveTaskEngine } from './task-engine.js'
+import { resolveTaskEngine, assertEnginePermission } from './task-engine.js'
 import { resolveRoleConfiguration } from './role-configuration.js'
 import { copyRole } from './role-copy.js'
 import { assertNotBuiltin } from './builtin-roles.js'
@@ -105,6 +105,7 @@ const resolveRoleModel = (
   store: WorkspaceStore,
   command: Extract<BusinessCommand, { type: 'role.save' }>,
 ) => {
+  assertEnginePermission(command, command.cli)
   if (command.modelProfileId && command.modelProfileRef)
     throw new Error('MODEL_CONFIG_INVALID')
 

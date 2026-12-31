@@ -1,5 +1,4 @@
-import { ClaudeAdapter } from '../cli/claude-adapter.js'
-import { CodexAdapter } from '../cli/codex-adapter.js'
+import { getCliAdapter } from '../cli/registry.js'
 import {
   projectSchema,
   taskSchema,
@@ -47,8 +46,7 @@ export const listHistorySessions = async (input: {
 
   const found = await sessions
     .list({
-      adapter:
-        query.cli === 'claude' ? new ClaudeAdapter() : new CodexAdapter(),
+      adapter: getCliAdapter(query.cli),
       cwd: project.repositoryPath,
       limit: listLimit + own.size,
       allProviders: true,

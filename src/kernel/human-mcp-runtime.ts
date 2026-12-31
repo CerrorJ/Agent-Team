@@ -18,7 +18,7 @@ export const runToolPolicy = (run: Run) => {
 
 /** 打包态使用宿主内嵌 Node；开发态显式加载 tsx，均不依赖 PATH 中的另一份 Node。 */
 export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
-  if (run.roleSnapshot.cli !== 'codex') return undefined
+  if (run.roleSnapshot.cli === 'claude') return undefined
   const development = import.meta.url.endsWith('.ts')
 
   const script = fileURLToPath(
@@ -57,6 +57,8 @@ export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
       ANTHROPIC_AUTH_TOKEN: '',
       OPENAI_API_KEY: '',
       CODEX_API_KEY: '',
+      GEMINI_API_KEY: '',
+      GOOGLE_API_KEY: '',
     },
   }
 }

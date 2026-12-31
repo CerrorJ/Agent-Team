@@ -75,6 +75,7 @@ const localDoctor = (): void => {
     ['pm2', ['-v']],
     ['claude', ['--version']],
     ['codex', ['--version']],
+    ['agy', ['--version']],
   ]
 
   for (const [name, checkArgs] of checks) {

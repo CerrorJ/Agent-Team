@@ -1,8 +1,10 @@
-﻿import { ClaudeAdapter } from '../cli/claude-adapter.js'
+﻿import { AgyAdapter } from '../cli/agy-adapter.js'
+import { ClaudeAdapter } from '../cli/claude-adapter.js'
 import { CodexAdapter } from '../cli/codex-adapter.js'
 import type { Run } from './business-contracts.js'
 import type { ModelProfile } from './product-contracts.js'
 import type { CliAdapter } from '../cli/types.js'
+import { assertEnginePermission } from './task-engine.js'
 import { runToolPolicy } from './human-mcp-runtime.js'
 import {
   credentialBindingSchema,
@@ -22,6 +24,18 @@ export const executionModel = async (
   const profile = role.modelProfileSnapshot
   const custom = await resolveProvider({ profile, cli: role.cli, credentials })
   const policy = runToolPolicy(run)
+
+  if (role.cli === 'agy') {
+    assertEnginePermission(role, role.cli)
+    if (!policy.appTools) throw new Error('CAPABILITY_UNSUPPORTED')
+    return {
+      adapter: new AgyAdapter(policy.appTools),
+      env: {
+        ...(role.model ? { AGY_MODEL: role.model } : {}),
+        ...effortEnvironment(run),
+      },
+    }
+  }
 
   const adapter =
     role.cli === 'claude'
@@ -49,6 +63,7 @@ const effortEnvironment = (run: Run): Record<string, string> => {
   const { cli, modelProfileSnapshot } = run.roleSnapshot
   const effort = run.reasoningEffort || modelProfileSnapshot?.reasoningEffort
   if (!effort) return {}
+  if (cli === 'agy') return { AGY_THOUGHT_LEVEL: effort }
   return cli === 'claude'
     ? { CLAUDE_REASONING_EFFORT: effort }
     : { CODEX_REASONING_EFFORT: effort }
@@ -61,6 +76,8 @@ const resolveProvider = async (input: {
 }) => {
   const { profile, cli, credentials } = input
   if (!profile || profile.provider === 'cli-managed') return undefined
+
+  if (cli === 'agy') throw new Error('CLI_MODEL_MISMATCH')
 
   const expected =
     cli === 'codex' ? 'openai-compatible' : 'anthropic-compatible'

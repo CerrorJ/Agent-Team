@@ -1,5 +1,6 @@
 // 定时任务的直接执行：借用目标 bot 的既有会话跑一轮 CLI，
 // 会话状态走 creating→idle→active→idle，结束后恢复 idle 供下一轮复用。
+import { executeWithLiveInput } from '../cli/interactive-execution.js'
 import { runCli } from '../cli/runner.js'
 import { getCliAdapter } from '../cli/registry.js'
 import { buildBotPrompt } from '../core/bot-registry.js'
@@ -58,7 +59,9 @@ export const runScheduledTaskDirectly = async (options: {
   const adapter = getCliAdapter(session.cliId, target.cliEnv)
   const run = new AbortController()
   try {
-    const result = await runCli({
+    const execute = adapter.id === 'agy' ? executeWithLiveInput : runCli
+
+    const result = await execute({
       adapter,
       prompt,
       cwd: session.workspaceDir,

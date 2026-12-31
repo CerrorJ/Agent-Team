@@ -17,6 +17,7 @@ export const isBuiltinRoleCommand = (
 const builtinNames: Record<BuiltinCli, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
+  agy: 'Google Antigravity',
 }
 
 /**

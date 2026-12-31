@@ -1,3 +1,4 @@
+import { capabilities } from './capabilities.js'
 import { projectFeishuInputSchema } from './project-feishu-contracts.js'
 export * from './project-feishu-contracts.js'
 import { z } from 'zod'
@@ -39,8 +40,8 @@ export * from './health-contracts.js'
 export * from './run-reconcile-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.29.0'
-export const DATA_SCHEMA_VERSION = 20
+export const KERNEL_VERSION = '0.30.0'
+export const DATA_SCHEMA_VERSION = 21
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */
 export const requestSchema = z.discriminatedUnion('method', [
@@ -225,51 +226,7 @@ export const handshakeSchema = z
     protocolVersion: z.literal(PROTOCOL_VERSION),
     dataSchemaVersion: z.literal(DATA_SCHEMA_VERSION),
     sourceCommit: z.string().regex(/^[a-f0-9]{40}$/),
-    capabilities: z.array(
-      z.enum([
-        'health',
-        'persistent-events',
-        'graceful-shutdown',
-        'local-workflow',
-        'product-catalog',
-        'requirement-metadata',
-        'project-settings',
-        'role-engine-separation',
-        'conversation-resume',
-        'team-autonomy',
-        'schedules',
-        'agent-schedules',
-        'context-compaction',
-        'cli-history',
-        'product-spec',
-        'role-configuration',
-        'role-copy',
-        'task-preflight',
-        'team-workflow',
-        'team-configuration',
-        'codex-and-claude',
-        'human-workflow',
-        'feishu-channel',
-        'role-feishu-routing',
-        'project-feishu-topics',
-        'skills',
-        'skill-discovery',
-        'model-efforts',
-        'workspace-backup',
-        'environment-diagnostics',
-        'cli-checks',
-        'project-inspection',
-        'silent-start',
-        'restore-abort',
-        'feishu-restore-confirmation',
-        'run-reconcile',
-        'directory-confirmation',
-        'default-workspace',
-        'run-usage',
-        'feishu-dispatch',
-        'run-steer',
-      ]),
-    ),
+    capabilities: z.array(z.enum(capabilities)),
     /** silent 仅用于候选内核核验；此时 health 的 running 不代表可受理执行。 */
     activation: z.enum(['active', 'silent']),
     unavailable: z.array(z.string()),

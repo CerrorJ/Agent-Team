@@ -82,6 +82,7 @@ export const handleSessionCommand = async (options: {
         '/cd <目录> 切换当前话题的工作目录',
         '/close 关闭当前会话',
         '/help 查看命令',
+        '/agy <任务> 新话题使用 Google Antigravity',
         '/claude <任务> 新话题使用 Claude Code',
         '/codex <任务> 新话题使用 Codex',
       ].join('\n'),
@@ -339,6 +340,14 @@ export const handleSessionCommand = async (options: {
   }
 
   if (command?.name === 'compact') {
+    if (cliAdapter.id === 'agy') {
+      await bot.reply(
+        msg.messageId,
+        'Antigravity 暂不支持在飞书整理上下文。',
+        hasThread,
+      )
+      return 'handled'
+    }
     try {
       const activeSession = await runtime.sessions.occupyForCompact(session.id)
       session.status = 'active'

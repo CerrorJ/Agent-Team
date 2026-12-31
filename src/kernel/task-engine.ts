@@ -23,6 +23,7 @@ export const captureTaskEngine = (
 ): RunEngine => {
   const role = store.get('role_versions', task.roleId, roleVersionSchema)
   const cli = taskCli(store, task, role)
+  assertEnginePermission(role, cli)
   const chosen = chosenModel(store, task, cli)
   if (chosen) return withModel(role, cli, chosen)
   return {
@@ -31,6 +32,15 @@ export const captureTaskEngine = (
         ? { ...role, cli }
         : { ...role, cli, model: '', modelProfileSnapshot: null },
   }
+}
+
+// ACP 的 sandbox 只限制终端，无法保证文件工具和本机 MCP 只读。切换引擎也要校验。
+export const assertEnginePermission = (
+  role: Pick<RoleVersion, 'permission'>,
+  cli: RoleVersion['cli'],
+): void => {
+  if (cli === 'agy' && role.permission === 'read-only')
+    throw new Error('CAPABILITY_UNSUPPORTED')
 }
 
 const withModel = (
@@ -91,6 +101,7 @@ export const resolveTaskEngine = (
   role: RoleVersion,
   engine: TaskEngine | undefined,
 ): TaskEngine => {
+  assertEnginePermission(role, engine?.cli ?? role.cli)
   if (!engine) {
     if (!role.cli) throw new Error('ENGINE_REQUIRED')
     return { cli: role.cli }

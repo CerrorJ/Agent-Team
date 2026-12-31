@@ -1,6 +1,6 @@
 # Agent Team — 你的个人生产系统
 
-> 把**飞书**变成 AI 编程 CLI（Claude Code / Codex）的多 Agent 协作指挥台。  
+> 把**飞书**变成 AI 编程 CLI（Claude Code / Codex / Google Antigravity）的多 Agent 协作指挥台。\
 > 一个话题 = 一个任务；Bot 之间可互相 @ 协作；卡片实时可视化进度；人类在环审批与需求澄清；定时巡检全自动化。
 
 ---
@@ -52,7 +52,7 @@
 - **实时执行轨迹**：实时呈现当前执行步骤、工具名称（带中文动作标签）、耗时、Token 累计、上下文窗口占用比例。
 - **节流刷新机制**：内置 `ThrottledCardUpdater`（1 秒时间窗口合并 + 串行链），杜绝卡片闪烁与飞书 API 限流。
 - **前台测试同步执行保障**：冒烟验证与验收测试全链路强制要求前台同步阻塞执行，严格禁止派发静默后台进程。确保 CLI 工具输出、退出码与卡片步骤实时对应，杜绝后台静默执行导致的任务提前误判完成或漏报测试失败。
-- **执行中插话**：Codex 与 Claude Code 任务执行中，直接在话题里发消息即可补充要求，卡片会显示是否送达。需要 codex-cli 0.172.0、Claude Code 2.1.332 或更新版本，旧版本仍等任务结束后再处理。详见[双向执行与运行中插话](docs/interactive-execution.md)。
+- **执行中插话**：Codex、Claude Code 和 Google Antigravity 任务执行中，直接在话题里发消息即可补充要求，卡片会显示是否送达。最低版本分别为 codex-cli 0.172.0、Claude Code 2.1.332 和 agy 1.5.18。详见[双向执行与运行中插话](docs/interactive-execution.md)。
 - **一键中止**：执行中卡片自带红色「停止任务」按钮，可随时中止在途执行。
 - **超长回答折叠展示**：900 字符内直接展示，超过 900 字符自动收起并附带「查看完整回答」折叠面板；超过 6000 字符时自动分条续发。
 
@@ -87,9 +87,9 @@
 
 ### 8. 双 CLI 引擎、飞书动态模型配置与端点隔离
 
-- **无缝支持主流 CLI**：统一抽象 `CliAdapter` 事件协议，完整适配 Claude Code（`--output-format stream-json`）与 OpenAI Codex（`exec --json`）。
+- **执行引擎**：Claude Code、OpenAI Codex 和 Google Antigravity 共用 `CliAdapter` 事件协议。
 - **飞书卡片动态配置角色模型（热更新免重启）**：
-  - 管理员发送 `/model`（或 `/config`）或点击 `/team` 卡片中的「角色模型与端点配置」，即可弹出可视化配置卡片，支持直接修改每个角色的 `Base URL`、`API Key`、`Model` 与 `思考/推理等级`。
+  - 管理员发送 `/model`（或 `/config`）或点击 `/team` 卡片中的「角色模型与端点配置」，即可弹出可视化配置卡片，支持直接修改 Claude 和 Codex 角色的 `Base URL`、`API Key`、`Model` 与 `思考/推理等级`。
   - **Claude 与 Codex 端点配置严格隔离**：卡片内置 CLI 切换 Tab，同一角色的 Claude（Anthropic 兼容协议与密钥）与 Codex（OpenAI 协议与密钥）按 `(botId, cliId)` 独立持久化，互不污染。切换引擎时精准读取各自端点，避免 Anthropic 端点错传给 Codex 的协议异常。
   - **严格权限与零重启热重载**：基于 `OWNER_OPEN_ID` 严格鉴权，非管理员禁止修改；修改保存后立即落盘并刷新内存缓存，同时监听 `data/bot-model-overrides.json` 变更热重载，下一轮任务即刻生效，无需重启服务进程。
 - **双模式飞书接入**：
@@ -176,6 +176,7 @@ sequenceDiagram
 - **AI 编程工具**: 确保本机已安装并登录以下至少一个 CLI：
   - [Claude Code](https://docs.anthropic.com/en/docs/agents-and-tools/claude-code/overview) (`claude --version`)
   - [OpenAI Codex](https://github.com/openai/codex) (`codex --version`)
+  - [Google Antigravity CLI](https://antigravity.google/docs/ide/extensions/acp/)（`agy --version`，需要 1.5.18 或更新版本）。本机登录后，在新话题输入 `/agy <任务>`，也可以将角色的 `defaultCli` 设为 `agy`。
 - **PM2**（生产常驻可选）: `npm install -g pm2`
 - **agent-browser**（浏览器端到端验收可选）: 如需启用 UI 真实页面交互验收，需安装 `npm install -g agent-browser && agent-browser install`（受限网络可配置 `AGENT_BROWSER_EXECUTABLE_PATH` 指向本机 Chrome）
 
@@ -362,6 +363,7 @@ Agent Team 启动，正在建立飞书长连接…
 | ------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `<任务内容>`                                | 普通任务（无需斜杠），使用当前 Bot 的默认引擎执行                                            | `@Bot 实现用户注册接口`                        |
 | `/claude <任务>`                            | 在新话题中显式指定使用 **Claude Code** 引擎执行（已有话题不可直接切换，需新开话题）          | `@Bot /claude 重构数据库连接池`                |
+| `/agy <任务>`                               | 在新话题中使用 **Google Antigravity**。只支持可写角色，模型由本机 CLI 或角色变量指定         | `@Bot /agy 检查测试结果`                       |
 | `/codex <任务>`                             | 在新话题中显式指定使用 **Codex** 引擎执行（已有话题不可直接切换，需新开话题）                | `@Bot /codex 检查内存泄漏`                     |
 | `/team`                                     | 查看当前团队成员名单、职责与绑定技能，附带模型配置入口                                       | `@Bot /team`                                   |
 | `/model [角色ID]`                           | 飞书卡片动态配置角色模型与端点（支持 `/config`，管理员专属，免重启生效）                     | `@Bot /model` 或 `@Bot /model developer`       |
@@ -416,7 +418,7 @@ Agent Team 通过 stdio MCP 协议向 Claude Code 和 Codex 原生注册了一�
 项目内置了针对生产环境的部署 CLI，基于 PM2 实现持久常驻守护：
 
 ```bash
-# 1. 环境自检（检查 node/pnpm/pm2/claude/codex 及配置文件）
+# 1. 环境自检（检查 node/pnpm/pm2/claude/codex/agy 及配置文件）
 pnpm agent-team doctor
 
 # 2. 编译构建（代码更新后需先执行 build）
