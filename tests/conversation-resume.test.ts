@@ -237,3 +237,88 @@ test('待验收时直接发消息即可继续；执行期间的消息留给下�
     await f.cleanup()
   }
 })
+
+test('同一对话 Codex → Claude → Codex 交接新会话、目录、历史和约束', async () => {
+  const f = await conversationFixture([
+    writes('a.txt'),
+    writes('b.txt', 'claude-session'),
+    writes('c.txt', 'codex-new'),
+    writes('d.txt'),
+  ])
+
+  const change = async (cli: 'codex' | 'claude', text: string) => {
+    const task = await f.task()
+    await f.command({
+      type: 'task.updateRunInput',
+      taskId: task.id,
+      expectedVersion: task.version,
+      cli,
+      supplement: { id: randomUUID(), text },
+    })
+    return f.next()
+  }
+
+  try {
+    await f.review('accepted', '')
+    const b = await change('claude', '不能引入依赖，补 b')
+    const c = await change('codex', '补 c')
+    const d = await change('codex', '继续')
+    assert.deepEqual(
+      [b, c, d].map((r) => r.roleSnapshot.cli),
+      ['claude', 'codex', 'codex'],
+    )
+    assert.equal(new Set(f.calls.map((o) => o.cwd)).size, 1)
+    assert.equal(b.executionBranch, c.executionBranch)
+    assert.deepEqual(
+      f.calls.map((o) => o.sessionId),
+      [undefined, undefined, undefined, 'codex-new'],
+    )
+    assert.match(f.calls[1]!.prompt, /已写入 a.txt/)
+    assert.match(f.calls[2]!.prompt, /已写入 b.txt/)
+    assert.match(f.calls[2]!.prompt, /不能引入依赖/)
+    assert.doesNotMatch(f.calls[3]!.prompt, /跨 CLI 交接/)
+    assert.equal((await f.snapshot()).acceptances.length, 1)
+    assert.equal(
+      readFileSync(join(c.workDirectory, 'a.txt'), 'utf8'),
+      'a.txt\n',
+    )
+  } finally {
+    await f.cleanup()
+  }
+})
+
+test('长交接历史可按需读取，退出后移除；原目录丢失不另开目录', async () => {
+  let file = ''
+
+  const f = await conversationFixture([
+    () => ({
+      answer: '早期记录' + 'x'.repeat(35000) + '近期记录',
+      sessionId: 'a',
+    }),
+    ({ prompt }) => {
+      file = prompt.match(/历史文件：([^\n]+)/)?.[1] ?? ''
+      assert.match(readFileSync(file, 'utf8'), /早期记录/)
+      return { answer: 'done', sessionId: 'b' }
+    },
+  ])
+
+  const send = async (cli: 'claude' | 'codex') =>
+    f.command({
+      type: 'task.updateRunInput',
+      taskId: f.first.taskId,
+      expectedVersion: (await f.task()).version,
+      cli,
+      supplement: { id: randomUUID(), text: '接手' },
+    })
+
+  try {
+    await send('claude')
+    assert.equal((await f.next()).status, 'succeeded')
+    assert.ok(file && !existsSync(file))
+    assert.match(f.calls[1]!.prompt, /近期记录/)
+    rmSync(f.first.workDirectory, { recursive: true, force: true })
+    await assert.rejects(send('codex'), /HANDOFF_WORKSPACE_MISSING/)
+  } finally {
+    await f.cleanup()
+  }
+})

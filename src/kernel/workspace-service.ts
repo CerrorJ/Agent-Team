@@ -1,3 +1,4 @@
+import { clearAbandonedHandoffs } from './cli-handoff.js'
 import { CommandLedger } from './command-ledger.js'
 import {
   prepareCatalogCommand,
@@ -80,6 +81,7 @@ export class WorkspaceService {
     if (this.active) return
     const { options } = this
     reconcileDefaultProject(options.store, options.dataDirectory)
+    clearAbandonedHandoffs(this.options.dataDirectory)
     removeUnusedAttachments(options.store, options.dataDirectory)
     this.scheduler ??= new LocalScheduler({
       ...options,

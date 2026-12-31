@@ -48,3 +48,9 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.26.0 新增两项。其一，`kernel.cliCheck` 的模型目录附带 `efforts`（CLI 为该模型公布的强度档位；缺省表示没有说明，空数组表示不能调整）和 `isDefault`；推理强度字段随之不再限于固定清单，数据版本升为 18，只加读取门禁。其二，`workspace.skillSearch` 搜索 skills.sh 收录的公共仓库，省略 `query` 时返回其当前热门榜，`workspace.skillLocate` 把选中的技能定位到默认分支当前提交、技能目录和就近的许可证文件。两者只读、不写入工作台；安装仍走 `skill.source.save`、`skill.import`、`skill.activate`，所有者须核对内容与许可证。仓库别处的符号链接不再阻止安装，技能目录内的仍然拒绝。能力名 `model-efforts`、`skill-discovery`。
 
 0.27.0 让桌面的执行方式与独立飞书服务一致，见[桌面直接对话与飞书派活](desktop-direct-and-feishu.md)。可修改文件的角色有完整工具、命令与联网，并沿用本机 CLI 配置；审批被拒绝或超时后由 CLI 收尾汇报；新增 `project.ensureDefault`、执行用量和飞书消息派活。能力名 `default-workspace`、`run-usage`、`feishu-dispatch`，数据版本升为 19，新增 `feishu_topics` 表并扩展项目与 Run JSON。
+
+## 0.29.0 原对话换 CLI
+
+在 task.updateRunInput 中随 supplement 传 cli，可选 model。只允许上次执行已确认结束的顶层对话。新的 Run 沿用原工作目录，原生会话不跨 CLI 复用，旧审批和旧附件不转交。原始目标、用户补充、近期回复、澄清和退回意见来自同一任务。较长的可见记录通过本次临时只读文件按需查阅。飞书同话题可用 /claude 或 /codex 加新要求切换。
+
+workspace.mergePreview 返回完整合并差异及目标 head、结果 tree。桌面交给 delivery.merge 的 preview 包含这两个版本。合并前另校验源树与交付是否一致。workspace.projectFiles 只列项目 Git 跟踪路径。workspace.pullStatus 仅在明确查询时通过本机已登录的 gh 读取 GitHub origin 对应执行分支的 PR 及检查结果，不推送、不创建 PR。没有 gh 时仍可通过对话或外部 Git 工具处理。

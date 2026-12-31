@@ -83,6 +83,7 @@ export const dispatchFeishuMessage = (
       dataDirectory,
       draft: conversationDraft(store, place, request),
       existing,
+      switchCli: request.cli,
     })
 
     return () => {
@@ -252,10 +253,9 @@ const refusal = (task: Task, run: Run, request: Request): string => {
     return '当前会话还在执行，请等任务结束后再追问。'
   if (run.status === 'waiting_approval')
     return '上面的请求还在等你决定，请先在卡片里处理。'
-  const cli = task.engine?.cli ?? run.roleSnapshot.cli
-  return request.cli && request.cli !== cli
-    ? `这个话题一直在用 ${cli}，想换引擎请新开一个话题。`
-    : ''
+  if (request.cli && task.compaction?.status === 'running')
+    return '请等上下文整理结束再切换。'
+  return ''
 }
 
 const supersede = (

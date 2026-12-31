@@ -81,6 +81,8 @@ export const createTaskRun = (input: {
   const id = randomUUID()
   const configuration = captureBusinessConfiguration(store, task)
 
+  assertWorkspace(previous, configuration.roleSnapshot, source)
+
   const run: Run = {
     id,
     version: 1,
@@ -109,9 +111,24 @@ export const createTaskRun = (input: {
     failureCode: null,
   }
 
+  isolateAttachments(run, previous)
   store.addRun(run)
   store.updateTask(startedTask(task))
   return { id }
+}
+
+// 只给本次引擎切换之后新增的附件授权。历史记录仍保留在原任务和旧 Run。
+const isolateAttachments = (run: Run, previous: Run[]) => {
+  const boundary = previous
+    .filter((item) => item.roleSnapshot.cli !== run.roleSnapshot.cli)
+    .at(-1)
+
+  if (!boundary) return
+  delete run.attachmentSnapshot
+  delete run.historySessionId
+  const old = new Set(boundary.supplementSnapshot?.map((note) => note.id))
+  for (const note of run.supplementSnapshot ?? [])
+    if (old.has(note.id)) delete note.attachments
 }
 
 /** 清理过的目录会随本次执行重建，不再是已清理状态。 */
@@ -182,4 +199,14 @@ const stopActiveRun = (store: WorkspaceStore, run: Run): { id: string } => {
     store.updateTask({ ...task, version: task.version + 1, status: 'ready' })
   }
   return { id: run.id }
+}
+
+const assertWorkspace = (
+  previous: Run[],
+  role: Run['roleSnapshot'],
+  source?: Run,
+) => {
+  const lastStarted = previous.filter((item) => item.startedAt).at(-1)
+  if (lastStarted && lastStarted.roleSnapshot.cli !== role.cli && !source)
+    throw new Error('HANDOFF_WORKSPACE_MISSING')
 }

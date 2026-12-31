@@ -3,6 +3,7 @@ import {
   roleVersionSchema,
   type Task,
 } from './business-contracts.js'
+import { assertHandoff } from './cli-handoff.js'
 import { assertEngineModel, taskCli } from './task-engine.js'
 import type { EngineModel } from './task-engine-contracts.js'
 import {
@@ -25,7 +26,8 @@ export const updateTaskRunInput = (
   const { supplement, model } = command
 
   const existing = hasSavedSupplement(task, supplement)
-  if (existing && !newModelSelection(task, model)) return { id: task.id }
+  if (existing && sameCli(task, command) && !newModelSelection(task, model))
+    return { id: task.id }
 
   // 回执丢失后可能在同一条已保存消息上改选模型，仍需验证最新版本且只能更新模型。
   const newSupplement = existing ? undefined : supplement
@@ -49,7 +51,7 @@ export const updateTaskRunInput = (
             ],
           }
         : {}),
-      ...(model === undefined ? {} : selectedEngine(store, task, model)),
+      ...selectedEngine(store, task, { ...command, supplement: newSupplement }),
     },
     'task.run_input_changed',
   )
@@ -65,14 +67,19 @@ const reopens = (
   task.status === 'done' ||
   (task.status === 'in_review' && !!supplement && !task.parentTaskId)
 
-/** 首次改选模型时一并固定该对话的 CLI，并取代升级前的模型引用。 */
+/** 引擎只作用于新执行，旧执行快照保留当时的选择。 */
 const selectedEngine = (
   store: WorkspaceStore,
   task: Task,
-  model: EngineModel | null,
+  command: TaskUpdateRunInput,
 ): Pick<Task, 'engine' | 'runModelProfileRef'> => {
+  if (!command.cli && command.model === undefined) return {}
   const role = store.get('role_versions', task.roleId, roleVersionSchema)
-  const cli = taskCli(store, task, role)
+  const current = taskCli(store, task, role)
+  const cli = command.cli ?? current
+  if (cli !== current) assertHandoff(store, task, Boolean(command.supplement))
+  if (cli === current && command.model === undefined) return {}
+  const model = command.model
   assertEngineModel(store, cli, model)
   return {
     engine: { cli, ...(model ? { selection: model } : {}) },
@@ -91,6 +98,9 @@ const hasSavedSupplement = (
   if (existing.text !== supplement.text) throw new Error('IDEMPOTENCY_CONFLICT')
   return true
 }
+
+const sameCli = (task: Task, command: TaskUpdateRunInput) =>
+  !command.cli || command.cli === task.engine?.cli
 
 const newModelSelection = (
   task: Task,

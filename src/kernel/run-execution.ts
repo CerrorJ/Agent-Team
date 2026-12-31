@@ -1,3 +1,4 @@
+import { prepareHandoff } from './cli-handoff.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -44,12 +45,13 @@ export const executeQueuedRun = async (
 ): Promise<void> => {
   const { store, runId, controller } = input
   let staged: Run | undefined
+  let handoff: ReturnType<typeof prepareHandoff>
   try {
     if (!prepareState(store, runId)) return
     let run = store.get('runs', runId, runSchema)
 
-    const source = attachmentSource(store, run)
-    const access = attachmentAccess(input.dataDirectory, run, source)
+    handoff = prepareHandoff(store, run, input.dataDirectory)
+    const access = runAccess(store, run, input.dataDirectory, handoff)
     const runtime = await executionModel(run, input.credentials, access)
 
     run = prepareExecutionDirectory({
@@ -59,19 +61,19 @@ export const executeQueuedRun = async (
     })
     staged = run
     prepareRunSkills({ store, run, dataDirectory: input.dataDirectory })
-    // 项目自带的 Codex 配置可以加载 MCP，会绕过只读角色的沙箱。
-    if (
-      run.roleSnapshot.cli === 'codex' &&
-      run.roleSnapshot.permission === 'read-only' &&
-      existsSync(join(run.workDirectory, '.codex/config.toml'))
-    )
-      throw new Error('CAPABILITY_UNSUPPORTED')
+    assertReadOnlyConfig(run)
     controller.signal.throwIfAborted()
     const segmentId = markRunning(store, run)
 
-    const result = await execute(
-      buildRunCliOptions({ ...input, run, segmentId, runtime }),
-    )
+    const options = {
+      ...input,
+      run,
+      segmentId,
+      runtime,
+      handoff: handoff?.prompt,
+    }
+
+    const result = await execute(buildRunCliOptions(options))
 
     backendLimits.clear(run.roleSnapshot)
     recordRunUsage(store, runId, result.stats)
@@ -85,6 +87,7 @@ export const executeQueuedRun = async (
   } finally {
     clearRunPreview(store, runId)
     if (staged) cleanRunSkills(store, staged)
+    handoff?.extra?.dispose()
   }
 }
 
@@ -180,4 +183,25 @@ const prepareExecutionDirectory = (input: {
   prepareRunWorkspace({ project, run, dataDirectory })
   removeEarlierRunSkills(store, run)
   return prepareInputs(store, run)
+}
+
+const assertReadOnlyConfig = (run: Run) => {
+  // 项目自带的 Codex 配置可以加载 MCP，会绕过只读角色的沙箱。
+  if (
+    run.roleSnapshot.cli === 'codex' &&
+    run.roleSnapshot.permission === 'read-only' &&
+    existsSync(join(run.workDirectory, '.codex/config.toml'))
+  )
+    throw new Error('CAPABILITY_UNSUPPORTED')
+}
+
+const runAccess = (
+  store: WorkspaceStore,
+  run: Run,
+  root: string,
+  handoff: ReturnType<typeof prepareHandoff>,
+) => {
+  const access = attachmentAccess(root, run, attachmentSource(store, run))
+  if (handoff?.extra) access.directories.push(handoff.extra.directory)
+  return access
 }

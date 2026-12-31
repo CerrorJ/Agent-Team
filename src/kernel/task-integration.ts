@@ -1,3 +1,4 @@
+import { assertReviewedTree } from './merge-preview.js'
 import { existsSync } from 'node:fs'
 import {
   deliverySchema,
@@ -57,11 +58,16 @@ const prepareMerge = (input: {
   const project = store.get('projects', task.projectId, projectSchema)
   verifyProjectDirectory(project)
 
-  const commit = workspaceCommit({ store, project, run, task, dataDirectory })
+  const verify = (tree: string) =>
+    assertReviewedTree(project.repositoryPath, run, tree, delivery.diff)
+
+  const commit = workspaceCommit({ project, run, task, dataDirectory, verify })
+  verify(commit)
 
   const merged = mergeIntoCurrentBranch({
     project,
     branch: command.branch,
+    preview: command.preview,
     commit,
     message: `合并：${task.title}`,
   })
@@ -85,7 +91,7 @@ const prepareMerge = (input: {
 
 /** 目录还在就先存入分支；已清理的对话直接取分支，两种情况都不猜测其他来源。 */
 const workspaceCommit = (input: {
-  store: WorkspaceStore
+  verify: (tree: string) => void
   project: ReturnType<typeof projectSchema.parse>
   run: Run
   task: Task
@@ -94,7 +100,7 @@ const workspaceCommit = (input: {
   const { project, run, task, dataDirectory } = input
   if (existsSync(run.workDirectory)) {
     validateRunContinuation({ project, run, dataDirectory })
-    return commitRunWorkspace(run, task.title)
+    return commitRunWorkspace(run, task.title, input.verify)
   }
   if (!executionBranchExists(project.repositoryPath, run.executionBranch))
     throw new Error('MERGE_SOURCE_MISSING')

@@ -23,6 +23,7 @@ export const buildRunCliOptions = (input: {
   controller: AbortController
   segmentId: string
   runtime: Awaited<ReturnType<typeof executionModel>>
+  handoff?: string | undefined
   dataDirectory: string
 }): RunCliOptions => {
   const { store, run, controller, segmentId, runtime } = input
@@ -34,26 +35,13 @@ export const buildRunCliOptions = (input: {
     signal: controller.signal,
     timeoutMs: segmentTimeoutMs,
     prompt:
+      (input.handoff ?? '') +
       (run.continuation?.prompt ?? conversationPrompt(store, run)) +
       attachmentContext(store, input.dataDirectory, run) +
       runToolContext(run) +
       runSkillContext(run),
     ...(sessionId ? { sessionId } : {}),
-    stopToolNames: [
-      'request_clarification',
-      'request_approval',
-      'request_plan_review',
-      'mcp__agent_team__request_clarification',
-      'mcp__agent_team__request_approval',
-      'mcp__agent_team__request_plan_review',
-      ...(run.teamRound === undefined
-        ? []
-        : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
-      ...(run.appTools ?? []).flatMap((tool) => [
-        tool,
-        `mcp__agent_team__${tool}`,
-      ]),
-    ],
+    stopToolNames: stopTools(run),
     onEvent: (event) => {
       if (controller.signal.aborted) return
 
@@ -155,3 +143,16 @@ const recordStop = (input: {
     controller.abort()
   }
 }
+
+const stopTools = (run: Run) => [
+  'request_clarification',
+  'request_approval',
+  'request_plan_review',
+  'mcp__agent_team__request_clarification',
+  'mcp__agent_team__request_approval',
+  'mcp__agent_team__request_plan_review',
+  ...(run.teamRound === undefined
+    ? []
+    : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
+  ...(run.appTools ?? []).flatMap((tool) => [tool, `mcp__agent_team__${tool}`]),
+]

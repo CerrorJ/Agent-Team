@@ -34,13 +34,18 @@ export const executionBranchExists = (
  * 把隔离目录里尚未提交的改动存入执行分支，返回分支提交。
  * 合并和清理目录都先走这一步，之后即使目录不在，内容也能从分支找回。
  */
-export const commitRunWorkspace = (run: Run, message: string): string => {
+export const commitRunWorkspace = (
+  run: Run,
+  message: string,
+  verify?: (tree: string) => void,
+): string => {
   const directory = run.workDirectory
   if (
     git(directory, ['symbolic-ref', '--short', 'HEAD']) !== run.executionBranch
   )
     throw new Error('INVALID_WORKSPACE')
   git(directory, ['add', '--all', '--', ...deliveryPathspec], checkoutTimeoutMs)
+  if (verify) verify(git(directory, ['write-tree']))
   if (hasStagedChanges(directory)) {
     assertIdentity(directory)
     withoutHooks((hooks) =>
@@ -107,17 +112,28 @@ export const mergeIntoCurrentBranch = (input: {
   branch: string
   commit: string
   message: string
+  preview?: { head: string; tree: string } | undefined
 }): string => {
   const { project, commit } = input
   const repository = project.repositoryPath
   assertCurrentBranch(repository, input.branch)
   const head = git(repository, ['rev-parse', '--verify', 'HEAD^{commit}'])
+  if (input.preview && head !== input.preview.head)
+    throw new Error('MERGE_TARGET_CHANGED')
   if (isAncestor(repository, commit, head)) return head
 
   const target = isAncestor(repository, head, commit)
     ? commit
     : createMergeCommit({ repository, head, commit, message: input.message })
 
+  if (
+    input.preview &&
+    git(repository, ['rev-parse', target + '^{tree}']) !== input.preview.tree
+  )
+    throw new Error('MERGE_TARGET_CHANGED')
+  assertCurrentBranch(repository, input.branch)
+  if (git(repository, ['rev-parse', 'HEAD']) !== head)
+    throw new Error('MERGE_TARGET_CHANGED')
   fastForward(repository, target)
   return target
 }
@@ -156,7 +172,7 @@ const createMergeCommit = (input: {
 }
 
 /** 退出码 1 表示有冲突；其他失败多为 Git 早于 2.38，不支持只在对象库里合并。 */
-const mergedTree = (
+export const mergedTree = (
   repository: string,
   head: string,
   commit: string,

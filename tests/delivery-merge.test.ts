@@ -151,3 +151,64 @@ test('团队对话完成后无需人工验收即可整体合并，成员的部�
     await f.cleanup()
   }
 })
+
+test('验收后编辑、增加文件，以及清理后改变分支都不能夹带进入项目', async () => {
+  const f = await finishedConversation([writes('a.txt')])
+  try {
+    await f.accept()
+    const head = f.git('rev-parse', 'HEAD')
+    writeFileSync(join(f.first.workDirectory, 'a.txt'), 'changed')
+    writeFileSync(join(f.first.workDirectory, 'later.txt'), 'extra')
+    await assert.rejects(f.merge(), /MERGE_SOURCE_CHANGED/)
+    assert.equal(f.git('rev-parse', 'HEAD'), head)
+    assert.equal(
+      readFileSync(join(f.first.workDirectory, 'later.txt'), 'utf8'),
+      'extra',
+    )
+    await f.release()
+    await assert.rejects(f.merge(), /MERGE_SOURCE_CHANGED/)
+    assert.equal(f.git('rev-parse', 'HEAD'), head)
+  } finally {
+    await f.cleanup()
+  }
+})
+
+test('预览与合并绑定同一个目标版本，期间主分支前进时拒绝', async () => {
+  const f = await finishedConversation([writes('a.txt')])
+  try {
+    await f.accept()
+    const id = (await f.delivery()).id
+
+    const response = await f.kernel.dispatch({
+      protocolVersion: 1,
+      requestId: crypto.randomUUID(),
+      method: 'workspace.mergePreview',
+      id,
+    })
+
+    if (response.status === 'rejected') throw new Error(response.error.code)
+
+    const { head, tree, branch, diff } = response.result as Record<
+      string,
+      string
+    >
+
+    assert.equal(diff, (await f.delivery()).diff)
+    assert.equal(branch, 'main')
+    assert.ok(!existsSync(join(f.repository, 'a.txt')))
+    f.git('commit', '--allow-empty', '-m', 'advance')
+    await assert.rejects(
+      f.command({
+        type: 'delivery.merge',
+        branch: 'main',
+        deliveryId: id,
+        expectedTaskVersion: (await f.task()).version,
+        preview: { head: head!, tree: tree! },
+      }),
+      /MERGE_TARGET_CHANGED/,
+    )
+    assert.ok(!existsSync(join(f.repository, 'a.txt')))
+  } finally {
+    await f.cleanup()
+  }
+})

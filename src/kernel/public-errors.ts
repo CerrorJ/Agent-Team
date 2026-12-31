@@ -117,6 +117,9 @@ const messages: Record<string, string> = {
   MERGE_LOCAL_CHANGES:
     '项目里未提交的改动会被覆盖，合并没有进行；请先提交或移走这些改动',
   MERGE_NOT_ACCEPTED: '请先验收通过，再合并改动',
+  HANDOFF_WORKSPACE_MISSING: '原工作目录不可用，已停止交接，请先恢复目录',
+  MERGE_SOURCE_CHANGED: '交付后执行目录或分支已改变，请在原对话重新核对并交付',
+  MERGE_TARGET_CHANGED: '目标版本或合并结果已变化，请重新打开预览',
   MERGE_NOTHING: '这段对话没有可以合并的改动',
   MERGE_PROJECT_BUSY: '该项目有执行正在排队，请等它开始后再合并',
   MERGE_SOURCE_MISSING: '执行目录和执行分支都已不在，无法合并',

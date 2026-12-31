@@ -1,6 +1,29 @@
 import { z } from 'zod'
 
+export const projectFilesSchema = z
+  .object({ files: z.array(z.string()).max(30000), truncated: z.boolean() })
+  .strict()
+export const pullStatusSchema = z
+  .object({
+    number: z.number().int().positive(),
+    url: z
+      .string()
+      .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/),
+    state: z.string(),
+    head: z.string().regex(/^[a-f0-9]{40,64}$/),
+    checks: z.array(z.object({ name: z.string(), state: z.string() }).strict()),
+  })
+  .strict()
+  .nullable()
 const id = z.string().uuid()
+const objectId = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)
+const previewIdentity = z.object({ head: objectId, tree: objectId }).strict()
+export const mergePreviewSchema = previewIdentity
+  .extend({
+    branch: z.string().min(1).max(1000),
+    diff: z.string().max(1000000),
+  })
+  .strict()
 const version = z.number().int().positive()
 
 /** 对话的改动最近一次合并回项目的结果；之后继续执行会产生新交付，需要再次合并。 */
@@ -17,6 +40,7 @@ export const taskIntegrationSchema = z
 export const deliveryMergeCommandSchema = z
   .object({
     type: z.literal('delivery.merge'),
+    preview: previewIdentity.optional(),
     deliveryId: id,
     expectedTaskVersion: version,
     branch: z.string().trim().min(1).max(1000),

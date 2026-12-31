@@ -1,3 +1,4 @@
+import { cliIdSchema } from './product-contracts.js'
 import { z } from 'zod'
 import {
   attachmentIdsSchema,
@@ -32,7 +33,8 @@ export const taskUpdateRunInputSchema = z
       .extend({ attachmentIds: attachmentIdsSchema.optional() })
       .strict()
       .optional(),
-    /** 只能更换模型与推理强度，CLI 随对话固定；null 表示恢复角色默认。 */
+    /** 与消息原子提交；换 CLI 时清除上一引擎的模型和强度。 */
+    cli: cliIdSchema.optional(),
     model: engineModelSchema.nullable().optional(),
   })
   .strict()

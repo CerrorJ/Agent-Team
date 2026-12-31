@@ -225,7 +225,7 @@ test('只认所有者本人和已关联的会话，其他消息不执行也不�
   assert.deepEqual([kit.tasks().length, kit.notices.length], [0, 0])
 })
 
-test('可指定引擎；空任务、附件、不支持的命令和换引擎都说明原因而不执行', async (t) => {
+test('可在原话题切换引擎；拒绝空任务、附件和不支持的命令', async (t) => {
   const kit = await setup(t)
   kit.say('/claude')
   kit.say('/status')
@@ -242,8 +242,10 @@ test('可指定引擎；空任务、附件、不支持的命令和换引擎都�
   assert.equal(kit.runs()[0]!.roleSnapshot.cli, 'claude')
   assert.equal(kit.tasks()[0]!.goal, '看看状态')
   kit.say('/codex 换一个', { message: { root_id: first.messageId } })
-  assert.match(kit.notices[3]!, /一直在用 claude/)
-  assert.equal(kit.runs().length, 1)
+  await kit.settled(2)
+  assert.equal(kit.tasks().length, 1)
+  assert.equal(kit.runs()[1]!.roleSnapshot.cli, 'codex')
+  assert.equal(kit.runs()[1]!.workDirectory, kit.runs()[0]!.workDirectory)
 })
 
 test('执行中拒绝追问，卡片按钮可以停止；停止只认所有者和本次执行的会话', async (t) => {

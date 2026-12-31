@@ -1,3 +1,5 @@
+import { projectFiles, pullStatus } from './developer-context.js'
+import { mergePreview } from './merge-preview.js'
 import { deliverySchema, runSchema } from './business-contracts.js'
 import type { KernelRequest } from './protocol.js'
 import type { WorkspaceService } from './workspace-service.js'
@@ -18,6 +20,12 @@ export const readWorkspaceObject = (
     case 'workspace.activity':
       store.get('runs', request.id, runSchema)
       return store.activity(request.id)
+    case 'workspace.projectFiles':
+      return projectFiles(store, request.id)
+    case 'workspace.pullStatus':
+      return pullStatus(store, request.id)
+    case 'workspace.mergePreview':
+      return mergePreview(store, request.id)
     case 'workspace.storage':
       return inspectWorkspaceStorage(store)
     case 'workspace.attachment.add':
