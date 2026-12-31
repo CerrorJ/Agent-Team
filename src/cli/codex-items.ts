@@ -1,13 +1,5 @@
 import type { CliEvent } from './types.js'
-import {
-  CLARIFICATION_TOOL_NAME,
-  PRODUCT_SPEC_TOOL_NAME,
-  DISPATCH_TASK_TOOL_NAME,
-  REQUEST_APPROVAL_TOOL_NAME,
-  PLAN_REVIEW_TOOL_NAME,
-  SCHEDULE_MANAGE_TOOL_NAME,
-} from './app-tools.js'
-
+import { appToolNames } from './app-tools.js'
 type Item = Record<string, unknown>
 
 const isRecord = (value: unknown): value is Item =>
@@ -61,15 +53,6 @@ const toolInfo = (item: Record<string, unknown>): ToolInfo | undefined => {
       return undefined
   }
 }
-
-const appToolNames: readonly string[] = [
-  CLARIFICATION_TOOL_NAME,
-  PRODUCT_SPEC_TOOL_NAME,
-  DISPATCH_TASK_TOOL_NAME,
-  REQUEST_APPROVAL_TOOL_NAME,
-  SCHEDULE_MANAGE_TOOL_NAME,
-  PLAN_REVIEW_TOOL_NAME,
-]
 
 // 应用层 MCP 工具（agent_team 服务）的统一名；其他条目返回 undefined
 const appToolName = (item: Record<string, unknown>): string | undefined =>

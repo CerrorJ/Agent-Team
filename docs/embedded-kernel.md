@@ -52,3 +52,5 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 0.28.0 新增 Codex 可写角色的双向执行（默认启用，没有开关）和执行中插话命令 `run.steer`，见[双向执行与运行中插话](interactive-execution.md)。能力名 `run-steer`，数据版本升为 20，只扩展任务与 Run 中消息的 JSON，加读取门禁。
 
 0.29.0 起 Claude 角色也使用双向执行，默认启用：可写与只读角色都能接收 `run.steer`，停止时先让 Claude 自己中断。命令、能力名和数据版本不变。需要 Claude Code 2.1.332 或更新版本，更早的版本自动改用一次性执行。
+
+0.30.0 新增 `agy-acp` 能力。可写角色、内置执行者和对话引擎可选择 `cli: 'agy'`，使用本机 Google Antigravity CLI。协议仍为 1，数据版本升至 21，扩展 CLI 标识的读取门禁，保留原有业务表。升级前请备份，旧内核不能打开新版本数据库。诊断工具列表增加 `agy`，`kernel.cliCheck` 仅接受其版本检查，其他检查返回不可用。详见[双向执行与运行中插话](interactive-execution.md)。

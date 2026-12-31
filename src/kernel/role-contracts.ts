@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CLI_IDS } from '../cli/types.js'
 
 const id = z.string().uuid()
 
@@ -57,7 +58,7 @@ export const roleCommandSchemas = [
   z
     .object({
       type: z.literal('role.ensureBuiltin'),
-      cli: z.enum(['codex', 'claude']),
+      cli: z.enum(CLI_IDS),
     })
     .strict(),
   z

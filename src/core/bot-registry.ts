@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { CLI_IDS } from '../cli/types.js'
 import type { CliId } from '../cli/types.js'
 import { resolveWorkspacePath } from './workspace.js'
 const ProductDeliveryModeSchema = z.enum(['local', 'lark-doc'])
@@ -29,6 +30,7 @@ export interface AgentTeamConfig {
 type Environment = Record<string, string | undefined>
 
 export const getBotModelDisplayName = (config: BotConfig): string => {
+  if (config.defaultCliId === 'agy') return config.cliEnv.AGY_MODEL || 'agy'
   return (
     config.cliEnv.ANTHROPIC_MODEL ||
     config.cliEnv.OPENAI_MODEL ||
@@ -51,7 +53,7 @@ const BotSchema = z.object({
     .optional(),
   appIdEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
   appSecretEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
-  defaultCli: z.enum(['claude', 'codex']),
+  defaultCli: z.enum(CLI_IDS),
   role: z.string().trim().min(1),
   skills: z
     .array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/))

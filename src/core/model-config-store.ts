@@ -223,6 +223,7 @@ export class JsonModelConfigStore {
         ) {
           const bot = botConfigs.find((b) => b.id === botId)
           const targetCli: CliId = bot?.defaultCliId ?? 'claude'
+          if (targetCli === 'agy') continue
           const cleanThinking = cleanOptString(val.thinkingLevel)
 
           if (cleanThinking) {
@@ -313,6 +314,27 @@ export class JsonModelConfigStore {
     const botOverride = this.overrides[config.id]
     const cliOverride = botOverride?.[cliId]
     const original = this.originalCliEnvs.get(config.id) ?? config.cliEnv
+
+    if (cliId === 'agy') {
+      const model = original.AGY_MODEL || process.env.AGY_MODEL || ''
+
+      const thinkingLevel =
+        original.AGY_THOUGHT_LEVEL || process.env.AGY_THOUGHT_LEVEL || ''
+
+      return {
+        baseUrl: '',
+        hasApiKey: false,
+        maskedApiKey: '',
+        model,
+        thinkingLevel,
+        source: {
+          baseUrl: 'default',
+          apiKey: 'none',
+          model: model ? 'env' : 'default',
+          thinkingLevel: thinkingLevel ? 'env' : 'default',
+        },
+      }
+    }
 
     if (cliId === 'claude') {
       const customBaseUrl = cliOverride?.baseUrl?.trim()
@@ -486,6 +508,7 @@ export class JsonModelConfigStore {
     },
     botConfigs: BotConfig[],
   ): Promise<CliModelOverride | undefined> {
+    if (cliId === 'agy') throw new Error('Antigravity 使用本机 CLI 配置')
     const existingBot = this.overrides[botId] ?? {}
     const existingCli = existingBot[cliId]
 

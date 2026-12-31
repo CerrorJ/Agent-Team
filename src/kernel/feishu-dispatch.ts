@@ -129,12 +129,12 @@ const resolvePlace = (context: DispatchContext): Place | undefined => {
 
 interface Request {
   text: string
-  cli?: 'claude' | 'codex'
+  cli?: NonNullable<RoleVersion['cli']>
   compact?: boolean
 }
 
 const commandHelp =
-  '可以直接写下要做的事，或用 /claude、/codex 指定执行引擎，/schedule 加需求创建定时任务，/compact 整理当前话题的上下文。其他设置请在拾线桌面操作。'
+  '可以直接写下要做的事，或用 /claude、/codex、/agy 指定执行引擎，/schedule 加需求创建定时任务，/compact 整理当前话题的上下文。其他设置请在拾线桌面操作。'
 
 const readRequest = (message: FeishuMessage, followUp: boolean): Request => {
   if (!message.text)
@@ -212,7 +212,8 @@ const conversationEngine = (
   if (!chosen && role.cli) return {}
 
   const cli =
-    chosen ?? (['claude', 'codex'] as const).find((id) => discoverTool(id))
+    chosen ??
+    (['claude', 'codex', 'agy'] as const).find((id) => discoverTool(id))
 
   if (!cli) throw new Error('CLI_DISCOVERY')
   return { engine: { cli } }

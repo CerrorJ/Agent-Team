@@ -21,13 +21,13 @@ export const environmentDiagnosticsSchema = z
       .array(
         z
           .object({
-            id: z.enum(['git', 'codex', 'claude']),
+            id: z.enum(['git', 'codex', 'claude', 'agy']),
             found: z.boolean(),
             version: z.literal('unchecked'),
           })
           .strict(),
       )
-      .length(3),
+      .length(4),
   })
   .strict()
 

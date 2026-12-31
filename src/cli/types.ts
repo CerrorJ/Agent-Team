@@ -1,6 +1,7 @@
 import type { ProviderErrorDetails } from '../core/provider-error.js'
 
-export type CliId = 'claude' | 'codex'
+export const CLI_IDS = ['claude', 'codex', 'agy'] as const
+export type CliId = (typeof CLI_IDS)[number]
 
 export const CODEX_REASONING_EFFORTS = ['low', 'medium', 'high'] as const
 export type CodexReasoningEffort = (typeof CODEX_REASONING_EFFORTS)[number]

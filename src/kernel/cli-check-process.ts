@@ -52,6 +52,8 @@ export const startCliProbe = (
   options: CliProbeOptions,
 ): CliProbeSession => {
   try {
+    if (input.cli === 'agy' && input.check !== 'version')
+      throw new Error('CAPABILITY_UNSUPPORTED')
     const child = (options.spawn ?? startChild)(input, options.cwd)
     const catalog = input.check === 'models'
 

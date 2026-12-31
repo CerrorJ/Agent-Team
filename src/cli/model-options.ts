@@ -18,6 +18,7 @@ const firstOf = (
 }
 
 const variables: Record<CliId, { model: string[]; effort: string[] }> = {
+  agy: { model: ['AGY_MODEL'], effort: ['AGY_THOUGHT_LEVEL'] },
   claude: {
     model: ['ANTHROPIC_MODEL'],
     effort: ['CLAUDE_REASONING_EFFORT'],
