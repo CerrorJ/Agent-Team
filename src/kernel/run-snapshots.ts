@@ -1,3 +1,4 @@
+import { enginePolicies } from './task-engine-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { ProductStore } from './product-store.js'
 import { projectSchema, type Task } from './business-contracts.js'
@@ -10,7 +11,7 @@ export const captureBusinessConfiguration = (
   task: Task,
 ) => ({
   ...captureTaskEngine(store, task),
-  ...(task.engine?.nativeApproval ? { nativeApproval: true as const } : {}),
+  ...enginePolicies(task.engine),
   goalSnapshot: task.goal,
   ...(task.supplements?.length
     ? { supplementSnapshot: task.supplements.map((entry) => ({ ...entry })) }

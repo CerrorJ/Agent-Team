@@ -1,3 +1,4 @@
+import { codexObservation } from './observations.js'
 import { NativePermissions } from './native-permissions.js'
 import { CodexItemEvents, tokenStats, turnError } from './codex-app-events.js'
 import { openCodexThread } from './codex-thread.js'
@@ -78,6 +79,11 @@ export class CodexConnection implements InteractiveConnection {
   async open(request: OpenRequest): Promise<void> {
     const { id: threadId, model } = await openCodexThread(this.rpc, {
       ...request,
+      ...(this.host.observe
+        ? { handshakeReady: () => this.host.observe?.({ kind: 'handshake' }) }
+        : {}),
+      threadEffort: (effort) =>
+        this.host.observe?.({ kind: 'threadEffort', effort }),
       nativeApproval: Boolean(this.host.approve),
       modelProvider: this.modelProvider,
     })
@@ -193,6 +199,7 @@ export class CodexConnection implements InteractiveConnection {
 
   private progressed(method: string, params: Fields): void {
     const item = isRecord(params.item) ? params.item : {}
+    codexObservation(this.host.observe, method, params)
     switch (method) {
       case 'item/started':
         this.echoed(item)

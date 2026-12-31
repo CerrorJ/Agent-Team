@@ -1,3 +1,4 @@
+import { querySchedule } from './schedule-query-client.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -25,11 +26,19 @@ import { readSpecDocuments } from './spec-documents.js'
 // 回执仅要求当前轮次收束；只有 Runner 取得进程结束证据后，内核才发布可处理请求。
 const server = new McpServer({ name: 'agent-team-human', version: '0.4.0' })
 
+// 仅按本段生成的回执识别成功；权限拒绝、参数错误和普通文本没有标识。
+const success = (text: string) =>
+  process.env.WEFTPILOT_RECEIPT
+    ? text + '\n' + process.env.WEFTPILOT_RECEIPT
+    : text
+
 const acknowledge = async () => ({
   content: [
     {
       type: 'text' as const,
-      text: '人工请求已交给宿主。立即结束本轮，不要自行回答、批准或执行待批准操作，等待所有者决定。',
+      text: success(
+        '人工请求已交给宿主。立即结束本轮，不要自行回答、批准或执行待批准操作，等待所有者决定。',
+      ),
     },
   ],
 })
@@ -88,7 +97,9 @@ if (process.argv.includes('--team-lead'))
       content: [
         {
           type: 'text' as const,
-          text: '派活已交给宿主。立即结束本轮，等待成员结果交回，不要自己代做这部分工作。',
+          text: success(
+            '派活已交给宿主。立即结束本轮，等待成员结果交回，不要自己代做这部分工作。',
+          ),
         },
       ],
     }),
@@ -101,11 +112,49 @@ const offers = (tool: string): boolean =>
 const submit = (check: () => string | undefined, accepted: string) => {
   const problem = check()
   return {
-    content: [{ type: 'text' as const, text: problem ?? accepted }],
+    content: [{ type: 'text' as const, text: problem ?? success(accepted) }],
     ...(problem ? { isError: true } : {}),
   }
 }
 
+const endpoint = process.env.WEFTPILOT_QUERY
+if (offers(SCHEDULE_TOOL) && endpoint)
+  server.registerTool(
+    'schedule_query',
+    {
+      annotations: { ...annotations, readOnlyHint: true },
+      description:
+        '仅查询本项目定时任务列表或最近运行记录，立即返回，可继续工作。变更计划仍使用 schedule_manage。',
+      inputSchema: z
+        .object({
+          action: z.enum(['list', 'logs']),
+          id: z.string().uuid().optional(),
+        })
+        .strict(),
+    },
+    async (input) => {
+      try {
+        const text = await querySchedule(
+          endpoint,
+          input.action === 'list'
+            ? { action: 'list' }
+            : { action: 'logs', id: input.id },
+        )
+
+        return { content: [{ type: 'text' as const, text }] }
+      } catch {
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text: '无法读取，核对计划 ID 或改用 schedule_manage。',
+            },
+          ],
+          isError: true,
+        }
+      }
+    },
+  )
 if (offers(SCHEDULE_TOOL))
   server.registerTool(
     SCHEDULE_TOOL,

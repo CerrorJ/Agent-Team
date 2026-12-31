@@ -115,6 +115,8 @@ const migrations: readonly SchemaMigration[] = [
   contractGate(22),
   // 原生权限策略固化在任务和 Run 上，旧内核不能静默降级。
   contractGate(23),
+  // Claude 业务工具策略随任务与执行固定。
+  contractGate(24),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

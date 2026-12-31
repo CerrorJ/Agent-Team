@@ -14,21 +14,11 @@ import type {
   CliEvent,
   CliRunStats,
 } from './types.js'
-import {
-  CLAUDE_CLARIFICATION_TOOL_NAME,
-  CLAUDE_PRODUCT_SPEC_TOOL_NAME,
-  CLAUDE_DISPATCH_TASK_TOOL_NAME,
-  CLAUDE_REQUEST_APPROVAL_TOOL_NAME,
-  CLAUDE_SCHEDULE_MANAGE_TOOL_NAME,
-  PRODUCT_SPEC_TOOL_NAME,
-  DISPATCH_TASK_TOOL_NAME,
-  REQUEST_APPROVAL_TOOL_NAME,
-  SCHEDULE_MANAGE_TOOL_NAME,
-  claudeAppToolArgs,
-} from './app-tools.js'
+import { appToolNames, claudeAppToolArgs } from './app-tools.js'
 
 // 原始数据结构
 interface ClaudeEvent {
+  isReplay?: unknown
   type?: unknown
   subtype?: unknown
   event?: unknown
@@ -50,6 +40,7 @@ interface ClaudeEvent {
 
 // 原始数据结构-content中的数据
 interface ClaudeContentBlock {
+  content?: unknown
   type?: unknown
   text?: unknown
   id?: unknown
@@ -200,7 +191,18 @@ const outputArgs = (
 }
 
 export class ClaudeAdapter implements CliAdapter {
-  constructor(private readonly controlledPolicy?: ControlledClaudePolicy) {}
+  private readonly pendingHost = new Set<string>()
+  readonly stopToolConfirmation?: 'completed'
+  constructor(private readonly controlledPolicy?: ControlledClaudePolicy) {
+    if (controlledPolicy?.appTools) this.stopToolConfirmation = 'completed'
+  }
+  private hostTool(name: string) {
+    const policy = this.controlledPolicy
+    // 结构化模式只认结构化结果；工具模式只认本次分配的 MCP 名称。
+    if (policy && !policy.appTools) return
+    const server = policy?.serverName ?? 'agent_team'
+    return appToolNames.find((tool) => name === 'mcp__' + server + '__' + tool)
+  }
   readonly id = 'claude' as const
   readonly command = 'claude'
   readonly displayName = 'Claude Code'
@@ -358,44 +360,13 @@ export class ClaudeAdapter implements CliAdapter {
             },
           ]
 
-          // 应用层 MCP 工具：Claude 事件里带 mcp__agent_team__ 前缀，归一成统一名后吐 tool_call
-          if (block.name === CLAUDE_CLARIFICATION_TOOL_NAME) {
+          const name = this.hostTool(block.name)
+          if (name && !(this.controlledPolicy && event.parent_tool_use_id)) {
+            if (this.controlledPolicy?.appTools) this.pendingHost.add(block.id)
             events.push({
               type: 'tool_call',
               toolUseId: block.id,
-              toolName: 'request_clarification',
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_PRODUCT_SPEC_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: PRODUCT_SPEC_TOOL_NAME,
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_DISPATCH_TASK_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: DISPATCH_TASK_TOOL_NAME,
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_REQUEST_APPROVAL_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: REQUEST_APPROVAL_TOOL_NAME,
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_SCHEDULE_MANAGE_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: SCHEDULE_MANAGE_TOOL_NAME,
+              toolName: name,
               input: block.input,
             })
           }
@@ -406,6 +377,11 @@ export class ClaudeAdapter implements CliAdapter {
       return [...contextEvent, ...toolEvents]
     }
     if (event.type === 'user') {
+      if (
+        this.controlledPolicy?.appTools &&
+        (event.parent_tool_use_id || event.isReplay)
+      )
+        return []
       return messageBlocks(event.message).flatMap((block): CliEvent[] => {
         if (
           block.type !== 'tool_result' ||
@@ -417,7 +393,12 @@ export class ClaudeAdapter implements CliAdapter {
           {
             type: 'tool_end',
             toolUseId: block.tool_use_id,
-            failed: block.is_error === true,
+            failed: this.pendingHost.delete(block.tool_use_id)
+              ? !confirmedResult(
+                  block,
+                  this.controlledPolicy?.appTools?.env.WEFTPILOT_RECEIPT,
+                )
+              : block.is_error === true,
           },
         ]
       })
@@ -479,4 +460,25 @@ export class ClaudeAdapter implements CliAdapter {
       },
     ]
   }
+}
+
+// 普通工具也可能省略 is_error，空回显不能作为业务工具成功证据。
+const confirmedResult = (
+  block: ClaudeContentBlock,
+  receipt: string | undefined,
+) => {
+  if (!receipt) return false
+  if (block.is_error !== undefined && block.is_error !== false) return false
+  const content = block.content
+  if (typeof content === 'string') return content.endsWith(receipt)
+  return (
+    Array.isArray(content) &&
+    content.some(
+      (item) =>
+        isRecord(item) &&
+        item.type === 'text' &&
+        typeof item.text === 'string' &&
+        item.text.endsWith(receipt),
+    )
+  )
 }

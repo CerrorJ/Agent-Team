@@ -62,7 +62,14 @@ export type NativePrompt = (
   operation: { tool: string; detail: string },
   signal: AbortSignal,
 ) => Promise<boolean>
+export type Observation =
+  | { kind: 'threadEffort'; effort: string }
+  | { kind: 'handshake' }
+  | { kind: 'plan'; items: string[] }
+  | { kind: 'diff'; text: string }
+  | { kind: 'worker'; id: string; state: 'running' | 'ended' }
 export interface ConnectionHost {
+  observe?: ((event: Observation) => void) | undefined
   approve?: NativePrompt | undefined
   signal?: AbortSignal
   write(line: string): void

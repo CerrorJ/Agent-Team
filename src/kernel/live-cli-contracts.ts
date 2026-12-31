@@ -1,3 +1,4 @@
+import { executionObservationSchema } from './activity-contracts.js'
 import { z } from 'zod'
 
 /** 执行中的一个工具步骤；只在内存中保留，执行结束后不再提供。 */
@@ -14,6 +15,16 @@ export const runPreviewSchema = z
   .object({
     text: z.string().max(24_000),
     truncated: z.boolean(),
+    execution: executionObservationSchema.optional(),
+    plan: z.array(z.string().max(240)).max(24).optional(),
+    diff: z.string().max(12000).optional(),
+    workers: z
+      .object({
+        running: z.number().int().nonnegative(),
+        ended: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
     steps: z.array(runStepSchema).max(80),
     omittedSteps: z.number().int().nonnegative(),
     contextUsedTokens: z.number().int().nonnegative().optional(),

@@ -89,6 +89,7 @@ class InteractiveSegment {
     })
     this.connection = plan.connect(
       {
+        observe: options.observe,
         approve: options.approve,
         signal: this.lifetime.signal,
         write: (line) => this.write(line),

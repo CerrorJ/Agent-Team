@@ -51,6 +51,7 @@ export const taskPreflightSchema = z
             parentTaskId: z.string().uuid().nullable(),
             dependencyTaskIds: z.array(z.string().uuid()).max(12),
             nativeApproval: z.literal(true).optional(),
+            claudeTools: z.literal(true).optional(),
             reasoningEffort: reasoningEffortSchema.optional(),
             role: runRoleSchema.pick({
               id: true,

@@ -70,3 +70,11 @@ workspace.mergePreview 返回完整合并差异及目标 head、结果 tree。�
 当前只在桌面处理即时权限。workspace.snapshot 的 nativeRequests 只包含活连接的临时参数，桌面所有者通过 run.native.resolve 提交 runId、requestId、decision（allow-once 或 deny）。两分钟内未答复拒绝。决定与命令回执同事务提交，随后送往原连接。活动事件只记录标识与摘要，接受命令不能证明外部操作成功。停止、撤销和断连令旧请求失效，重启不重放。遇到未确认进程沿用原有对账。业务审批、团队交接和定时任务仍使用原来的状态与授权。
 
 原生 CLI 的允许规则、Hooks 或外部工具可能直接执行而不询问。此选项不能作为生产操作的强制拦截保证。升级前备份数据，不用旧内核打开已升级的数据目录。
+
+## 0.33.0 原生事件与同段查询
+
+协议 1，数据版本 24。execution-observations 为 workspace.runPreview 增加可选 execution、plan、diff、workers。按执行段计时，里程碑是从该段 CLI 参数准备开始的累计毫秒，重试后显示最近一次进程的里程碑。未回报的模型和推理档位留空。差异是最新 CLI 报告的限量片段，工作区及交付核对仍为准。结束后仅 workspace.activity 的 execution_summary 返回该段协议、续接标志、模型来源、回退原因和耗时。进程失败或日志写入失败可能没有摘要。
+
+claude-host-tools 由新任务 engine.claudeTools 显式启用，独立于 nativeApproval，仅可写 Claude 使用。每段分配专用 MCP 名称及回执，普通回复直接返回。业务请求需对应的工具调用与成功回执，按原有进程结束和领域校验发布。旧任务、只读角色仍使用结构化结果。
+
+schedule-query 仅在已有 schedule_manage 权限且加载内核 MCP 时提供。schedule_query 支持 list 和 logs，通过单段私有管道向内核读取本项目摘要。每段最多 40 次，结果最多 16000 字符。停止、断连收尾或执行结束关闭管道。查询不可用时可走原 schedule_manage。所有写操作、审批、派活保留原有执行段边界。未开放任意后台进程或跨任务复用。

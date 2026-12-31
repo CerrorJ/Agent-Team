@@ -47,4 +47,7 @@ export const kernelCapabilities = [
   'agy-acp',
   'cli-execution-profile',
   'native-approval',
+  'execution-observations',
+  'claude-host-tools',
+  'schedule-query',
 ] as const

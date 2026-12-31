@@ -85,12 +85,7 @@ const prepareRequest = (context: Context, input: unknown): Prepared => {
 }
 
 const handlers: Handlers = {
-  list: (context) => () => {
-    const schedules = projectSchedules(context)
-    return schedules.length
-      ? `当前项目共 ${schedules.length} 个定时任务：\n${describeAll(context, schedules)}`
-      : '当前项目没有定时任务。'
-  },
+  list: (context) => () => listNotice(context),
   add: (context, request) => {
     const save = prepareAddition(context, request)
     return () => `已创建定时任务：\n${describe(context, save())}`
@@ -231,19 +226,28 @@ const statusChange = (
 }
 
 /** 只管理当前对话所在项目的计划，不触及其他项目。 */
-const projectSchedules = ({ store, run }: Context): Schedule[] =>
+type QueryContext = Pick<Context, 'store' | 'run'>
+
+const listNotice = (context: QueryContext) => {
+  const schedules = projectSchedules(context)
+  return schedules.length
+    ? `当前项目共 ${schedules.length} 个定时任务：\n${describeAll(context, schedules)}`
+    : '当前项目没有定时任务。'
+}
+
+const projectSchedules = ({ store, run }: QueryContext): Schedule[] =>
   new ScheduleStore(store)
     .list()
     .filter((schedule) => schedule.projectId === run.projectId)
 
-const findSchedule = (context: Context, id: string): Schedule => {
+const findSchedule = (context: QueryContext, id: string): Schedule => {
   const found = projectSchedules(context).find((item) => item.id === id)
   if (found) return found
   throw new RequestProblem(`没有找到定时任务 ${id}，请先用 list 核对 ID。`)
 }
 
 /** 只交回最近 10 条，避免运行记录占满上下文。 */
-const logsNotice = (context: Context, id: string | undefined): string => {
+const logsNotice = (context: QueryContext, id: string | undefined): string => {
   const schedules = id ? [findSchedule(context, id)] : projectSchedules(context)
   const store = new ScheduleStore(context.store)
 
@@ -263,12 +267,12 @@ const logsNotice = (context: Context, id: string | undefined): string => {
     .join('\n')}`
 }
 
-const describeAll = (context: Context, schedules: Schedule[]): string =>
+const describeAll = (context: QueryContext, schedules: Schedule[]): string =>
   schedules.map((schedule) => describe(context, schedule)).join('\n')
 
 const statusLabels = { active: '已启用', paused: '已暂停', completed: '已完成' }
 
-const describe = (context: Context, schedule: Schedule): string =>
+const describe = (context: QueryContext, schedule: Schedule): string =>
   [
     `- ${schedule.title}（ID ${schedule.id}）`,
     `由 ${targetName(context.store, schedule)} 执行`,
@@ -285,3 +289,14 @@ const ruleText = (rule: ScheduleRule): string => {
 }
 
 const localTime = (iso: string): string => formatLocalDateTime(new Date(iso))
+
+/** 查询和原有续接共用同一组项目过滤与展示逻辑，不接受任何写请求。 */
+export const scheduleQueryText = (
+  store: WorkspaceStore,
+  run: Run,
+  query: import('./schedule-query-client.js').ScheduleQuery,
+) => {
+  const context = { store, run }
+  if (query.action === 'logs') return logsNotice(context, query.id)
+  return listNotice(context)
+}

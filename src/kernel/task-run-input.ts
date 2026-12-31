@@ -1,3 +1,4 @@
+import { enginePolicies } from './task-engine-contracts.js'
 import {
   taskSchema,
   roleVersionSchema,
@@ -125,7 +126,7 @@ const selectedEngine = (
   return {
     engine: {
       cli,
-      ...(task.engine?.nativeApproval ? { nativeApproval: true } : {}),
+      ...enginePolicies(task.engine),
       ...(model ? { selection: model } : {}),
     },
     runModelProfileRef: null,

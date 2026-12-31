@@ -20,8 +20,15 @@ export const taskEngineSchema = z
     cli: cliIdSchema,
     selection: engineModelSchema.optional(),
     nativeApproval: z.literal(true).optional(),
+    claudeTools: z.literal(true).optional(),
   })
   .strict()
 
 export type EngineModel = z.infer<typeof engineModelSchema>
 export type TaskEngine = z.infer<typeof taskEngineSchema>
+
+/** 策略与模型选择分开保留，交接不能清除原先的权限约束。 */
+export const enginePolicies = (engine?: TaskEngine) => ({
+  ...(engine?.claudeTools ? { claudeTools: true as const } : {}),
+  ...(engine?.nativeApproval ? { nativeApproval: true as const } : {}),
+})

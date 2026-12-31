@@ -1,3 +1,4 @@
+import { claudeObservation } from './observations.js'
 import { NativePermissions } from './native-permissions.js'
 import { randomUUID } from 'node:crypto'
 import { ClaudeTurns, isRequest } from './claude-turns.js'
@@ -57,6 +58,7 @@ export class ClaudeConnection implements InteractiveConnection {
 
   async open(request: OpenRequest): Promise<void> {
     const response = await this.initialize()
+    this.host.observe?.({ kind: 'handshake' })
     if (!versionAtLeast(String(response.claude_code_version), oldestVersion))
       throw new WorkNotStartedError('unsupported_version')
     await new Promise<void>((resolve) => {
@@ -113,6 +115,7 @@ export class ClaudeConnection implements InteractiveConnection {
       case 'result':
         return this.turnEnded(this.parse(line))
     }
+    claudeObservation(this.host.observe, message)
     this.observe(message)
     for (const event of this.parse(line)) this.host.emit(event)
   }

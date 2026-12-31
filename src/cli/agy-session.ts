@@ -46,8 +46,10 @@ export const openAgySession = async (
   rpc: JsonRpcClient,
   request: OpenRequest,
   tools: TrustedAppTools,
+  handshakeReady?: () => void,
 ) => {
   const { session: capabilities, image } = await initializeAgy(rpc)
+  handshakeReady?.()
   if (request.images?.length && !image)
     throw new Error('Antigravity 当前版本未声明图片输入支持，未发送任务')
   const { sessionId, cwd } = request

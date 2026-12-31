@@ -255,13 +255,7 @@ export class WorkspaceStore {
     return version < 16 ? {} : new ScheduleStore(this).snapshot()
   }
 
-  activity(runId?: string): {
-    runId: string
-    label: string
-    detail?: string
-    occurredAt: string
-    sequence: number
-  }[] {
+  activity(runId?: string): import('./activity-contracts.js').Activity[] {
     const where = runId
       ? "aggregate_id=? AND type='run.activity'"
       : "type='run.activity'"
@@ -276,12 +270,14 @@ export class WorkspaceStore {
       .map((row) => {
         const data = JSON.parse(String(row.data)) as {
           label: string
+          execution?: import('./activity-contracts.js').ExecutionObservation
           detail?: string
         }
 
         return {
           runId: String(row.runId),
           label: data.label,
+          ...(runId && data.execution ? { execution: data.execution } : {}),
           ...(data.detail ? { detail: data.detail } : {}),
           occurredAt: String(row.occurredAt),
           sequence: Number(row.sequence),

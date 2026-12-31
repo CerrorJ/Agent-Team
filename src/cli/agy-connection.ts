@@ -1,3 +1,4 @@
+import { agyObservation } from './observations.js'
 import { NativePermissions } from './native-permissions.js'
 import { AgyEvents } from './agy-events.js'
 import { openAgySession } from './agy-session.js'
@@ -69,7 +70,13 @@ export class AgyConnection implements InteractiveConnection {
 
   async open(request: OpenRequest): Promise<void> {
     try {
-      const { id, model } = await openAgySession(this.rpc, request, this.tools)
+      const { id, model } = await openAgySession(
+        this.rpc,
+        request,
+        this.tools,
+        () => this.host.observe?.({ kind: 'handshake' }),
+      )
+
       if (this.ended || this.stopping) return
       this.sessionId = id
       this.host.emit({ type: 'session', sessionId: id })
@@ -82,7 +89,7 @@ export class AgyConnection implements InteractiveConnection {
       // agy 也有自己的定时任务工具，不能把宿主业务写到另一套计划中。
       this.prompt(
         request.prompt +
-          '\n\n宿主工具规则：审批、澄清和派活请使用 agent_team 的对应工具。管理定时任务只能使用 mcp_agent_team_schedule_manage，禁止使用内置 schedule。工具不可用时说明原因。',
+          '\n\n宿主工具规则：审批、澄清和派活请使用 agent_team 的对应工具。管理定时任务只能使用 mcp_agent_team_schedule_manage 进行变更，禁止使用内置 schedule。工具不可用时说明原因。',
         undefined,
         request.images,
       )
@@ -103,6 +110,7 @@ export class AgyConnection implements InteractiveConnection {
   // agy 并发处理 stdin 请求。启动时连续写两条 prompt，模型可能先收到补充。
   // 等到本会话的进度才开放插话，且每次只让一个新请求接替正在处理的请求。
   private update(update: Record<string, unknown>): void {
+    agyObservation(this.host.observe, update)
     this.events.update(update)
     if (
       update.sessionUpdate !== 'usage_update' &&

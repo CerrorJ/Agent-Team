@@ -34,8 +34,6 @@ const unusedNotifications = [
   'item/reasoning/textDelta',
   'mcpServer/startupStatus/updated',
   'thread/status/changed',
-  'turn/diff/updated',
-  'turn/plan/updated',
 ]
 
 /** userAgent 以 `<客户端名>/<CLI 版本>` 开头。 */
@@ -52,6 +50,8 @@ const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
 export interface ThreadRequest extends OpenRequest {
+  threadEffort?: (effort: string) => void
+  handshakeReady?: () => void
   nativeApproval?: boolean
   modelProvider?: string | undefined
 }
@@ -68,7 +68,8 @@ export const openCodexThread = async (
   request: ThreadRequest,
 ): Promise<OpenedThread> => {
   try {
-    await handshake(rpc)
+    await handshake(rpc, !!request.handshakeReady)
+    request.handshakeReady?.()
 
     const opened = fieldsOf(
       request.sessionId
@@ -76,12 +77,7 @@ export const openCodexThread = async (
         : await startThread(rpc, request),
     )
 
-    if (
-      request.nativeApproval &&
-      (opened.approvalPolicy !== 'on-request' ||
-        fieldsOf(opened.sandbox).type !== 'workspaceWrite')
-    )
-      throw new WorkNotStartedError('protocol_mismatch')
+    verifyOpened(request, opened)
     const id = text(fieldsOf(opened.thread).id)
     if (!id) throw new WorkNotStartedError('protocol_mismatch')
     return { id, model: text(opened.model) }
@@ -93,12 +89,19 @@ export const openCodexThread = async (
   }
 }
 
-const handshake = async (rpc: JsonRpcClient): Promise<void> => {
+const handshake = async (
+  rpc: JsonRpcClient,
+  observe: boolean,
+): Promise<void> => {
   const response = await rpc.request(
     'initialize',
     {
       clientInfo: { name: 'agent_team', title: 'Agent Team', version: '0.1.0' },
-      capabilities: { optOutNotificationMethods: unusedNotifications },
+      capabilities: {
+        optOutNotificationMethods: observe
+          ? unusedNotifications
+          : [...unusedNotifications, 'turn/diff/updated', 'turn/plan/updated'],
+      },
     },
     handshakeTimeoutMs,
   )
@@ -170,4 +173,18 @@ const defaultModel = async (rpc: JsonRpcClient): Promise<CliModelOptions> => {
   const models = Array.isArray(listed.data) ? listed.data.filter(isRecord) : []
   const model = text(models.find((item) => item.isDefault === true)?.model)
   return model ? { model } : {}
+}
+
+const verifyOpened = (
+  request: ThreadRequest,
+  opened: Record<string, unknown>,
+) => {
+  if (
+    request.nativeApproval &&
+    (opened.approvalPolicy !== 'on-request' ||
+      fieldsOf(opened.sandbox).type !== 'workspaceWrite')
+  )
+    throw new WorkNotStartedError('protocol_mismatch')
+  if (!request.reasoningEffort && typeof opened.reasoningEffort === 'string')
+    request.threadEffort?.(opened.reasoningEffort)
 }
