@@ -1,3 +1,4 @@
+import { NativePermissions } from './native-permissions.js'
 import { randomUUID } from 'node:crypto'
 import { ClaudeTurns, isRequest } from './claude-turns.js'
 import { minimumInteractiveVersion, versionAtLeast } from './cli-version.js'
@@ -34,6 +35,7 @@ const fieldsOf = (value: unknown): Fields => (isRecord(value) ? value : {})
  * 因此一段里可能有多个 result，没有未读消息时才算完成。
  */
 export class ClaudeConnection implements InteractiveConnection {
+  private readonly permissions: NativePermissions
   /** 已写出、Claude 还没有回显的插话。 */
   private readonly sent = new Map<string, (outcome: SendOutcome) => void>()
   private readonly turns = new ClaudeTurns()
@@ -49,7 +51,9 @@ export class ClaudeConnection implements InteractiveConnection {
   constructor(
     private readonly host: ConnectionHost,
     private readonly parse: (line: string) => CliEvent[],
-  ) {}
+  ) {
+    this.permissions = new NativePermissions(host)
+  }
 
   async open(request: OpenRequest): Promise<void> {
     const response = await this.initialize()
@@ -100,8 +104,10 @@ export class ClaudeConnection implements InteractiveConnection {
     switch (message.type) {
       case 'control_response':
         return this.answered(fieldsOf(message.response))
+      case 'control_cancel_request':
+        return this.permissions.cancel(message.request_id)
       case 'control_request':
-        return this.refuse(message.request_id)
+        return this.permission(message.request_id, message.request)
       case 'command_lifecycle':
         return this.moved(String(message.command_uuid), message.state)
       case 'result':
@@ -183,6 +189,19 @@ export class ClaudeConnection implements InteractiveConnection {
   }
 
   /** 权限已由启动参数决定，正常不会收到询问；不答复会让 Claude 一直等待。 */
+  private permission(id: unknown, request: unknown) {
+    if (
+      !this.host.approve ||
+      !this.firstMessage ||
+      typeof id !== 'string' ||
+      !isRecord(request) ||
+      request.subtype !== 'can_use_tool'
+    )
+      return this.refuse(id)
+    void this.permissions.claude(id, request).then((reply) => {
+      if (!this.host.signal?.aborted && this.state === 'open') this.write(reply)
+    })
+  }
   private refuse(id: unknown): void {
     const response = { subtype: 'error', request_id: id, error: '不支持' }
     this.write({ type: 'control_response', response })

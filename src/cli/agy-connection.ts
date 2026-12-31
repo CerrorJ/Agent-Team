@@ -1,3 +1,4 @@
+import { NativePermissions } from './native-permissions.js'
 import { AgyEvents } from './agy-events.js'
 import { openAgySession } from './agy-session.js'
 import type {
@@ -14,6 +15,7 @@ type Receipt = (outcome: SendOutcome) => void
 
 /** agy 1.5.18 接到插话会提前结束前一个 prompt。最后一个请求才给出整轮用量。 */
 export class AgyConnection implements InteractiveConnection {
+  private readonly permissions: NativePermissions
   private readonly rpc: JsonRpcClient
   private readonly events: AgyEvents
   private readonly receipts = new Set<Receipt>()
@@ -29,11 +31,14 @@ export class AgyConnection implements InteractiveConnection {
     private readonly host: ConnectionHost,
     private readonly tools: TrustedAppTools,
   ) {
+    this.permissions = new NativePermissions(host)
     this.events = new AgyEvents((event) => host.emit(event))
     this.rpc = new JsonRpcClient({
       jsonrpc: '2.0',
       write: (line) => host.write(line),
       notified: (method, params) => {
+        if (method === '$/cancel_request')
+          return this.permissions.cancel(params.requestId)
         if (
           this.ended ||
           !this.sessionId ||
@@ -43,10 +48,18 @@ export class AgyConnection implements InteractiveConnection {
         if (method === 'session/update' && isRecord(params.update))
           this.update(params.update)
       },
-      requested: (method) =>
-        method === 'session/request_permission'
-          ? { outcome: { outcome: 'cancelled' } }
-          : undefined,
+      requested: (method, params, id) => {
+        if (method !== 'session/request_permission') return undefined
+        if (
+          this.host.approve &&
+          this.sessionId &&
+          params.sessionId === this.sessionId &&
+          !this.ended &&
+          !this.stopping
+        )
+          return this.permissions.agy(id, params)
+        return { outcome: { outcome: 'cancelled' } }
+      },
     })
   }
 

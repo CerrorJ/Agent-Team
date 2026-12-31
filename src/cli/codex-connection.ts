@@ -1,3 +1,4 @@
+import { NativePermissions } from './native-permissions.js'
 import { CodexItemEvents, tokenStats, turnError } from './codex-app-events.js'
 import { openCodexThread } from './codex-thread.js'
 import {
@@ -39,6 +40,7 @@ const serverReplies: Record<string, Fields> = {
  * 子代理和旧 turn 的通知共用同一条连接，因此只处理本会话当前 turn 的内容。
  */
 export class CodexConnection implements InteractiveConnection {
+  private readonly permissions: NativePermissions
   private readonly rpc: JsonRpcClient
   private readonly items = new CodexItemEvents()
   private readonly sent = new Map<string, SentMessage>()
@@ -54,16 +56,29 @@ export class CodexConnection implements InteractiveConnection {
     private readonly host: ConnectionHost,
     private readonly modelProvider?: string,
   ) {
+    this.permissions = new NativePermissions(host)
     this.rpc = new JsonRpcClient({
       write: (line) => host.write(line),
       notified: (method, params) => this.notified(method, params),
-      requested: (method) => serverReplies[method],
+      requested: (method, params, id) => {
+        if (
+          method === 'item/commandExecution/requestApproval' &&
+          this.host.approve &&
+          this.turnId &&
+          params.threadId === this.threadId &&
+          params.turnId === this.turnId &&
+          !this.ended
+        )
+          return this.permissions.codex(id, params)
+        return serverReplies[method]
+      },
     })
   }
 
   async open(request: OpenRequest): Promise<void> {
     const { id: threadId, model } = await openCodexThread(this.rpc, {
       ...request,
+      nativeApproval: Boolean(this.host.approve),
       modelProvider: this.modelProvider,
     })
 
@@ -168,6 +183,8 @@ export class CodexConnection implements InteractiveConnection {
   private notified(method: string, params: Fields): void {
     if (this.ended || !this.threadId || params.threadId !== this.threadId)
       return
+    if (method === 'serverRequest/resolved')
+      return this.permissions.cancel(params.requestId)
     if (method === 'turn/started') return this.activate(params)
     if (method === 'turn/completed') return this.completed(params.turn)
     if (this.turnId && params.turnId === this.turnId)

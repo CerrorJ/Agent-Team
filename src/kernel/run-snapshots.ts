@@ -10,6 +10,7 @@ export const captureBusinessConfiguration = (
   task: Task,
 ) => ({
   ...captureTaskEngine(store, task),
+  ...(task.engine?.nativeApproval ? { nativeApproval: true as const } : {}),
   goalSnapshot: task.goal,
   ...(task.supplements?.length
     ? { supplementSnapshot: task.supplements.map((entry) => ({ ...entry })) }

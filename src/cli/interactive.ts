@@ -58,7 +58,13 @@ export interface InteractiveConnection {
   close(): void
 }
 
+export type NativePrompt = (
+  operation: { tool: string; detail: string },
+  signal: AbortSignal,
+) => Promise<boolean>
 export interface ConnectionHost {
+  approve?: NativePrompt | undefined
+  signal?: AbortSignal
   write(line: string): void
   emit(event: CliEvent): void
   /**

@@ -16,6 +16,7 @@ import type { CliAdapter, CliEvent, CliRunResult } from './types.js'
 export { ProviderCliError } from './provider-attempts.js'
 
 export interface RunCliOptions {
+  approve?: import('./interactive.js').NativePrompt
   images?: readonly import('./interactive.js').InputImage[]
   environment?: 'inherit' | 'isolated'
   onProcessStop?: (result: ProcessStopReport) => void

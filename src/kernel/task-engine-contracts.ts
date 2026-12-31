@@ -19,6 +19,7 @@ export const taskEngineSchema = z
   .object({
     cli: cliIdSchema,
     selection: engineModelSchema.optional(),
+    nativeApproval: z.literal(true).optional(),
   })
   .strict()
 

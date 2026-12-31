@@ -20,11 +20,18 @@ export class AgyAdapter implements CliAdapter {
   readonly command = 'agy'
   readonly stopToolConfirmation = 'completed'
 
-  constructor(private readonly tools?: TrustedAppTools) {}
+  constructor(
+    private readonly tools?: TrustedAppTools,
+    private readonly nativeApproval = false,
+  ) {}
 
   interactivePlan(): InteractivePlan {
     return {
-      args: ['acp', '--dangerously-skip-permissions', '--disable-telemetry'],
+      args: [
+        'acp',
+        ...(this.nativeApproval ? [] : ['--dangerously-skip-permissions']),
+        '--disable-telemetry',
+      ],
       connect: (host, env) =>
         new AgyConnection(host, this.tools ?? feishuTools(env)),
     }

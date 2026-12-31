@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { executionModel } from './model-runtime.js'
-import { runCli, type RunCliOptions } from '../cli/runner.js'
+import type { RunCliOptions } from '../cli/runner.js'
+import { executeWithLiveInput } from '../cli/interactive-execution.js'
 import type { CliRunResult } from '../cli/types.js'
 import { projectSchema, runSchema, type Run } from './business-contracts.js'
 import {
@@ -42,7 +43,7 @@ export const executeQueuedRun = async (
     controller: AbortController
     credentials?: CredentialResolver
   },
-  execute: CliExecutionPort = runCli,
+  execute: CliExecutionPort = executeWithLiveInput,
 ): Promise<void> => {
   const { store, runId, controller } = input
   let staged: Run | undefined

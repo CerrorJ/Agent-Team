@@ -1,3 +1,4 @@
+import { decideNative, deliverNative } from './native-requests.js'
 import { clearAbandonedHandoffs } from './cli-handoff.js'
 import { CommandLedger } from './command-ledger.js'
 import {
@@ -106,14 +107,9 @@ export class WorkspaceService {
     if (startsExecution(input.command)) this.scheduler?.assertAccepting()
     expireHumanRequests(this.options.store)
 
-    const operation =
-      input.command.type === 'human.resolve'
-        ? prepareHumanResolution({
-            store: this.options.store,
-            command: input.command,
-            actor,
-          })
-        : this.prepare(input.command, actor)
+    const command = input.command
+
+    const operation = this.operation(command, actor)
 
     const result = this.ledger.execute(input, () => ({
       ...operation(),
@@ -127,6 +123,8 @@ export class WorkspaceService {
     }))
 
     // 提交之后才送入：回执和消息都已保存，送入中途退出也不会丢失或重复。
+    if (input.command.type === 'run.native.resolve')
+      deliverNative(this.options.store, input.command)
     if (input.command.type === 'run.steer')
       flushLiveInput(this.options.store, input.command.runId)
     this.scheduler?.kick()
@@ -211,8 +209,20 @@ export class WorkspaceService {
     this.restorePrepared = false
   }
 
+  private operation(command: BusinessCommand, actor: HumanActor) {
+    const { store } = this.options
+    if (command.type === 'run.native.resolve')
+      return () => decideNative(store, command, actor)
+    if (command.type === 'human.resolve')
+      return prepareHumanResolution({ store, command, actor })
+    return this.prepare(command, actor)
+  }
+
   private prepare(
-    command: Exclude<BusinessCommand, { type: 'human.resolve' }>,
+    command: Exclude<
+      BusinessCommand,
+      { type: 'human.resolve' | 'run.native.resolve' }
+    >,
     actor: HumanActor,
   ): () => { id: string } {
     const { store, dataDirectory } = this.options

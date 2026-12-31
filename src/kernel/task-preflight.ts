@@ -100,6 +100,7 @@ const configurationSummary = ({
   id: task.id,
   version: task.version,
   title: task.title,
+  ...(task.engine?.nativeApproval ? { nativeApproval: true } : {}),
   goal: task.goal,
   acceptanceCriteria: task.acceptanceCriteria,
   parentTaskId: task.parentTaskId ?? null,

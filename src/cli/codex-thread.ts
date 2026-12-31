@@ -52,6 +52,7 @@ const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
 export interface ThreadRequest extends OpenRequest {
+  nativeApproval?: boolean
   modelProvider?: string | undefined
 }
 
@@ -75,6 +76,12 @@ export const openCodexThread = async (
         : await startThread(rpc, request),
     )
 
+    if (
+      request.nativeApproval &&
+      (opened.approvalPolicy !== 'on-request' ||
+        fieldsOf(opened.sandbox).type !== 'workspaceWrite')
+    )
+      throw new WorkNotStartedError('protocol_mismatch')
     const id = text(fieldsOf(opened.thread).id)
     if (!id) throw new WorkNotStartedError('protocol_mismatch')
     return { id, model: text(opened.model) }
@@ -105,10 +112,15 @@ const handshake = async (rpc: JsonRpcClient): Promise<void> => {
  * 不传 cwd，由进程的当前目录决定。实测在 Git 目录里传入 cwd 且使用完全访问时，
  * Codex 会把该目录作为受信任项目写进用户的 config.toml。
  */
-const startThread = (rpc: JsonRpcClient, request: OpenRequest) =>
+const access = (request: ThreadRequest) =>
+  request.nativeApproval
+    ? { approvalPolicy: 'on-request', sandbox: 'workspace-write' }
+    : fullAccess
+
+const startThread = (rpc: JsonRpcClient, request: ThreadRequest) =>
   rpc.request(
     'thread/start',
-    { ...fullAccess, ...(request.model ? { model: request.model } : {}) },
+    { ...access(request), ...(request.model ? { model: request.model } : {}) },
     openTimeoutMs,
   )
 
@@ -125,7 +137,7 @@ const resumeThread = async (
   return rpc.request(
     'thread/resume',
     {
-      ...fullAccess,
+      ...access(request),
       threadId,
       cwd: request.cwd,
       excludeTurns: true,

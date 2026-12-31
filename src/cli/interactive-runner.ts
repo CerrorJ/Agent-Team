@@ -52,6 +52,7 @@ const within = async (work: Promise<unknown>, ms: number): Promise<void> => {
 }
 
 class InteractiveSegment {
+  private readonly lifetime = new AbortController()
   private readonly child
   private readonly connection: InteractiveConnection
   private readonly gate: StopToolGate
@@ -88,6 +89,8 @@ class InteractiveSegment {
     })
     this.connection = plan.connect(
       {
+        approve: options.approve,
+        signal: this.lifetime.signal,
         write: (line) => this.write(line),
         emit: (event) => this.emit(event),
         finished: (how) => this.finished(how),
@@ -172,6 +175,7 @@ class InteractiveSegment {
   private disconnected(): void {
     if (this.inputClosed() || this.termination) return
     this.inputFailed ||= this.phase === 'opening'
+    this.lifetime.abort()
     this.connection.close()
     this.terminate({ interrupt: false })
   }
@@ -193,6 +197,7 @@ class InteractiveSegment {
   }
 
   private finished(how: 'exit' | 'stop' = 'exit'): void {
+    this.lifetime.abort()
     this.phase = 'finished'
     this.options.onLiveInput?.('waiting')
     // 已在终止时保留输入，避免根进程先行退出，使终止端口找不到进程树。
@@ -212,6 +217,7 @@ class InteractiveSegment {
   private stop(how: { interrupt: boolean }): void {
     // 没有 PID 说明进程没能启动，由 error 事件报告原因。
     if (this.exited || !this.child.pid) return
+    this.lifetime.abort()
     this.termination ??= this.stopTree(how.interrupt)
   }
 
@@ -230,6 +236,7 @@ class InteractiveSegment {
   }
 
   private release(): void {
+    this.lifetime.abort()
     this.connection.close()
     for (const timer of this.timers) clearTimeout(timer)
     this.gate.dispose()

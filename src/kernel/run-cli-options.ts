@@ -1,3 +1,4 @@
+import { askNative } from './native-requests.js'
 import type { RunCliOptions } from '../cli/runner.js'
 import type { ProcessStopReport } from '../cli/process-stop.js'
 import type { CliEvent } from '../cli/types.js'
@@ -36,6 +37,9 @@ export const buildRunCliOptions = (input: {
   const sessionId = runSessionId(run)
   return {
     ...runtime,
+    ...(run.nativeApproval
+      ? { approve: askNative(store, runId, segmentId) }
+      : {}),
     images: nativeImages(
       input.dataDirectory,
       run,

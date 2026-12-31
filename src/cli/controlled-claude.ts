@@ -10,6 +10,7 @@ import {
 
 export interface ControlledClaudePolicy {
   permission: 'read-only' | 'workspace-write'
+  nativeApproval?: boolean
   humanRequests?: boolean
   teamDispatch?: boolean
   requestTools?: readonly RunTool[] | undefined
@@ -34,7 +35,9 @@ const outputInstructions = (policy: ControlledClaudePolicy): string =>
 const permissionArgs = (policy: ControlledClaudePolicy): string[] =>
   policy.permission === 'workspace-write'
     ? [
-        '--dangerously-skip-permissions',
+        ...(policy.nativeApproval
+          ? ['--permission-mode', 'default', '--permission-prompts', 'host']
+          : ['--dangerously-skip-permissions']),
         // 定时任务由系统统一管理；CLI 自带的计划随本次进程结束而消失。
         '--disallowedTools',
         'CronCreate,CronDelete,CronList',

@@ -1,3 +1,4 @@
+import { pendingNative } from './native-requests.js'
 import { ProjectFeishuStore } from './project-feishu-store.js'
 import {
   workspaceSnapshotSchema,
@@ -238,6 +239,7 @@ export class WorkspaceStore {
         ...new SkillStore(this).snapshot(),
         ...this.scheduleSnapshot(),
         logs: this.activity(),
+        ...liveRequests(this),
         humanRequests: new HumanStore(this).list(),
         feishuBinding: new FeishuStore(this).binding(),
       }),
@@ -286,4 +288,9 @@ export class WorkspaceStore {
         }
       })
   }
+}
+
+const liveRequests = (store: WorkspaceStore) => {
+  const nativeRequests = pendingNative(store)
+  return nativeRequests.length ? { nativeRequests } : {}
 }

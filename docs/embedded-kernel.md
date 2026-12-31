@@ -60,3 +60,13 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 在 task.updateRunInput 中随 supplement 传 cli，可选 model。只允许上次执行已确认结束的顶层对话。新的 Run 沿用原工作目录，原生会话不跨 CLI 复用，旧审批和旧附件不转交。原始目标、用户补充、近期回复、澄清和退回意见来自同一任务。较长的可见记录通过本次临时只读文件按需查阅。飞书同话题可用 /claude 或 /codex 加新要求切换。
 
 workspace.mergePreview 返回完整合并差异及目标 head、结果 tree。桌面交给 delivery.merge 的 preview 包含这两个版本。合并前另校验源树与交付是否一致。workspace.projectFiles 只列项目 Git 跟踪路径。workspace.pullStatus 仅在明确查询时通过本机已登录的 gh 读取 GitHub origin 对应执行分支的 PR 及检查结果，不推送、不创建 PR。没有 gh 时仍可通过对话或外部 Git 工具处理。
+
+## 0.31.0 与 0.32.0 开发线
+
+0.31.0 合并两条曾独立使用数据版本 20 的开发线，升级为 22，保留会话交接、附件、合并、插话和 ACP。版本检查的可选 execution 字段描述内嵌模式按版本预估的输入与执行方式。它不证明模型已登录或支持图片。三种双向协议仅把本轮新增的图片传给 CLI。Antigravity 未声明图片支持时不会发送这次请求。
+
+0.32.0 协议 1，数据版本 23，能力 native-approval。新任务的 engine.nativeApproval 可显式设为 true，仅用于可写执行者。它随任务及 Run 固定，换 CLI、更新模型与续接时保留。旧对话保持原行为。启用后不再使用跳过权限的参数，双向启动失败不退回一次性执行。Codex 要求 workspace-write 和 on-request 的握手回执，目前只处理命令审批。Claude 处理 can_use_tool。Antigravity 只接受包含原始参数及单次授权选项的权限请求。
+
+当前只在桌面处理即时权限。workspace.snapshot 的 nativeRequests 只包含活连接的临时参数，桌面所有者通过 run.native.resolve 提交 runId、requestId、decision（allow-once 或 deny）。两分钟内未答复拒绝。决定与命令回执同事务提交，随后送往原连接。活动事件只记录标识与摘要，接受命令不能证明外部操作成功。停止、撤销和断连令旧请求失效，重启不重放。遇到未确认进程沿用原有对账。业务审批、团队交接和定时任务仍使用原来的状态与授权。
+
+原生 CLI 的允许规则、Hooks 或外部工具可能直接执行而不询问。此选项不能作为生产操作的强制拦截保证。升级前备份数据，不用旧内核打开已升级的数据目录。

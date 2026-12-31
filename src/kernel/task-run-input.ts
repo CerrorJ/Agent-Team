@@ -123,7 +123,11 @@ const selectedEngine = (
   const model = command.model
   assertEngineModel(store, cli, model)
   return {
-    engine: { cli, ...(model ? { selection: model } : {}) },
+    engine: {
+      cli,
+      ...(task.engine?.nativeApproval ? { nativeApproval: true } : {}),
+      ...(model ? { selection: model } : {}),
+    },
     runModelProfileRef: null,
   }
 }

@@ -25,15 +25,21 @@ export const executionModel = async (
   environment?: 'isolated'
 }> => {
   const role = run.roleSnapshot
+  assertApprovalPolicy(run)
   const profile = role.modelProfileSnapshot
   const custom = await resolveProvider({ profile, cli: role.cli, credentials })
-  const policy = { ...runToolPolicy(run), attachments }
+
+  const policy = {
+    ...runToolPolicy(run),
+    attachments,
+    nativeApproval: Boolean(run.nativeApproval),
+  }
 
   if (role.cli === 'agy') {
     assertEnginePermission(role, role.cli)
     if (!policy.appTools) throw new Error('CAPABILITY_UNSUPPORTED')
     return {
-      adapter: new AgyAdapter(policy.appTools),
+      adapter: new AgyAdapter(policy.appTools, policy.nativeApproval),
       env: {
         ...agyModel(role.model),
         ...effortEnvironment(run),
@@ -124,3 +130,8 @@ const validateSecret = (value: unknown): string => {
 
 const agyModel = (model: string): Record<string, string> =>
   model ? { AGY_MODEL: model } : {}
+
+const assertApprovalPolicy = (run: Run) => {
+  if (run.nativeApproval && run.roleSnapshot.permission === 'read-only')
+    throw new Error('CAPABILITY_UNSUPPORTED')
+}

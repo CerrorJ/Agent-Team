@@ -141,6 +141,7 @@ export const runSchema = z
     retryOfRunId: id.nullable(),
     status: runStatusSchema,
     roleSnapshot: runRoleSchema,
+    nativeApproval: z.literal(true).optional(),
     reasoningEffort: reasoningEffortSchema.optional(),
     // 共享目录与试运行空目录没有Git基线，记录为空字符串。
     baselineCommit: z.string().regex(/^([a-f0-9]{40,64})?$/),
