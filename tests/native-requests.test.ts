@@ -244,3 +244,68 @@ test('提问不能触发授权，密文、重复问题和撤回的请求均不�
   })
   assert.equal(calls, 3)
 })
+
+test('Claude 无参数 MCP 可明确许可，空命令仍拒绝且不能重复授权', async () => {
+  const calls: unknown[] = []
+
+  const port = new NativePermissions(
+    {
+      signal: new AbortController().signal,
+      write: () => {},
+      emit: () => {},
+      finished: () => {},
+      drain: () => {},
+      approve: async (operation) => {
+        calls.push(operation)
+        return true
+      },
+    },
+    'agent_team_fixed',
+  )
+
+  const decision = async (id: string, tool_name: string, input: unknown) =>
+    (await port.claude(id, { tool_name, input })).response.response
+
+  assert.deepEqual(await decision('1', 'mcp__external__proof', {}), {
+    behavior: 'allow',
+    updatedInput: {},
+  })
+  assert.equal(
+    (await decision('1', 'mcp__external__proof', {})).behavior,
+    'deny',
+  )
+  assert.equal((await decision('2', 'Bash', {})).behavior, 'deny')
+  assert.equal(
+    (await decision('3', 'mcp__external__proof', [])).behavior,
+    'deny',
+  )
+  assert.equal(
+    (
+      await decision('4', 'mcp__agent_team_fixed__schedule_query', {
+        action: 'list',
+      })
+    ).behavior,
+    'allow',
+  )
+  assert.equal(
+    (
+      await decision('5', 'mcp__agent_team_other__schedule_query', {
+        action: 'list',
+      })
+    ).behavior,
+    'allow',
+  )
+  assert.equal(
+    (
+      await decision('6', 'mcp__agent_team_fixed__request_plan_review', {
+        title: 'Review',
+      })
+    ).behavior,
+    'allow',
+  )
+  assert.equal(calls.length, 4)
+  assert.deepEqual(calls[0], { tool: 'mcp__external__proof', detail: '{}' })
+  assert.equal((calls[1] as { purpose: string }).purpose, 'host-query')
+  assert.equal((calls[2] as { purpose?: string }).purpose, undefined)
+  assert.equal((calls[3] as { purpose: string }).purpose, 'host-request')
+})

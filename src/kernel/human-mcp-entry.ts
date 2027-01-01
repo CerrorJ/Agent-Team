@@ -124,7 +124,7 @@ if (offers(SCHEDULE_TOOL) && endpoint)
     {
       annotations: { ...annotations, readOnlyHint: true },
       description:
-        '仅查询本项目定时任务列表或最近运行记录，立即返回，可继续工作。变更计划仍使用 schedule_manage。',
+        '仅查询本项目定时任务列表或最近运行记录，立即返回，可继续工作。仅在计划或执行状态变化后重新查询。变更计划仍使用 schedule_manage。',
       inputSchema: z
         .object({
           action: z.enum(['list', 'logs']),

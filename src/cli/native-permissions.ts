@@ -3,7 +3,7 @@ import {
   codexForm,
   type NativeQuestions,
 } from './native-questions.js'
-import type { ConnectionHost } from './interactive.js'
+import type { ConnectionHost, NativeOperation } from './interactive.js'
 import { isRecord } from './json-rpc-client.js'
 
 type Fields = Record<string, unknown>
@@ -13,7 +13,10 @@ type Key = string | number
 export class NativePermissions {
   private readonly requests = new Map<Key, AbortController>()
   private readonly seen = new Set<Key>()
-  constructor(private readonly host: ConnectionHost) {}
+  constructor(
+    private readonly host: ConnectionHost,
+    private readonly claudeHost?: string,
+  ) {}
   cancel(id: unknown) {
     if (typeof id === 'number' || typeof id === 'string')
       this.requests.get(id)?.abort()
@@ -43,10 +46,27 @@ export class NativePermissions {
     return (
       (await this.withRequest(id, async (active) => {
         const detail = JSON.stringify(params, null, 2)
-        if (!detail || detail.length > 8192 || detail === '{}') return false
-        return approve({ tool, detail }, active)
+        if (!detail || detail.length > 8192) return false
+        const operation = this.operation(tool, detail)
+        return operation ? approve(operation, active) : false
       })) === true
     )
+  }
+
+  private operation(tool: string, detail: string): NativeOperation | undefined {
+    // Claude MCP 工具可以合法地没有参数。保留对空命令及不明工具请求的拒绝。
+    if (detail === '{}' && !/^mcp__[a-zA-Z0-9_-]+__[a-zA-Z0-9_-]+$/.test(tool))
+      return undefined
+    const prefix = this.claudeHost ? 'mcp__' + this.claudeHost + '__' : ''
+    if (!prefix || !tool.startsWith(prefix)) return { tool, detail }
+    return {
+      tool,
+      detail,
+      purpose:
+        tool.slice(prefix.length) === 'schedule_query'
+          ? 'host-query'
+          : 'host-request',
+    }
   }
 
   private async answers(id: Key, questions: NativeQuestions) {

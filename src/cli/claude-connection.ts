@@ -52,8 +52,9 @@ export class ClaudeConnection implements InteractiveConnection {
   constructor(
     private readonly host: ConnectionHost,
     private readonly parse: (line: string) => CliEvent[],
+    hostServer?: string,
   ) {
-    this.permissions = new NativePermissions(host)
+    this.permissions = new NativePermissions(host, hostServer)
   }
 
   async open(request: OpenRequest): Promise<void> {

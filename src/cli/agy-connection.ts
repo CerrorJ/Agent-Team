@@ -33,7 +33,7 @@ export class AgyConnection implements InteractiveConnection {
     private readonly tools: TrustedAppTools,
   ) {
     this.permissions = new NativePermissions(host)
-    this.events = new AgyEvents((event) => host.emit(event))
+    this.events = new AgyEvents((event) => host.emit(event), host.observe)
     this.rpc = new JsonRpcClient({
       jsonrpc: '2.0',
       write: (line) => host.write(line),

@@ -253,7 +253,13 @@ export class ClaudeAdapter implements CliAdapter {
           ? this.buildResumeArgs('', sessionId, 'stdin', options)
           : this.buildArgs('', 'stdin', options),
       connect: (host) =>
-        new ClaudeConnection(host, (line) => this.parseEvents(line)),
+        new ClaudeConnection(
+          host,
+          (line) => this.parseEvents(line),
+          this.controlledPolicy?.appTools
+            ? this.controlledPolicy.serverName
+            : undefined,
+        ),
     }
   }
 

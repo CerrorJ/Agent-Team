@@ -10,6 +10,7 @@ export const nativeRequestSchema = z
     tool: z.string().min(1).max(128),
     detail: z.string().min(1).max(8192),
     questions: questionsSchema.optional(),
+    purpose: z.enum(['host-query', 'host-request']).optional(),
     expiresAt: z.string().datetime(),
   })
   .strict()

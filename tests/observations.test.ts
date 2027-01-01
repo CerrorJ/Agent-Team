@@ -14,6 +14,7 @@ import {
   claudeObservation,
 } from '../src/cli/observations.js'
 import type { Observation } from '../src/cli/interactive.js'
+import { AgyEvents } from '../src/cli/agy-events.js'
 import type { TrustedAppTools } from '../src/cli/trusted-app-tools.js'
 
 test('三种协议只提取主会话展示字段，限制计划和子任务正文', () => {
@@ -350,4 +351,34 @@ test('仅实时预览可见差异与计划，历史只留本段执行条件和�
     release()
     await fixture.cleanup()
   }
+})
+
+test('ACP 子任务按工具调用 ID 归并，匿名更新和乱序终态保持计数', () => {
+  const events: Observation[] = []
+
+  const stream = new AgyEvents(
+    () => {},
+    (event) => events.push(event),
+  )
+
+  const emit = (fields: Record<string, unknown>) =>
+    stream.update({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'child',
+      ...fields,
+    })
+
+  emit({ name: 'invoke_subagent', status: 'pending' })
+  emit({ status: 'in_progress' })
+  emit({ status: 'in_progress' })
+  emit({ status: 'completed' })
+  emit({ status: 'in_progress' })
+  emit({ status: 'completed' })
+  emit({ toolCallId: 'other', name: 'read_file', status: 'in_progress' })
+  emit({ toolCallId: 'second', name: 'invoke_subagent', status: 'failed' })
+  assert.deepEqual(events, [
+    { kind: 'worker', id: 'child', state: 'running' },
+    { kind: 'worker', id: 'child', state: 'ended' },
+    { kind: 'worker', id: 'second', state: 'ended' },
+  ])
 })

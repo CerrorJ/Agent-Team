@@ -58,8 +58,14 @@ export interface InteractiveConnection {
   close(): void
 }
 
+export type NativePurpose = 'host-query' | 'host-request'
+export interface NativeOperation {
+  tool: string
+  detail: string
+  purpose?: NativePurpose
+}
 export type NativePrompt = (
-  operation: { tool: string; detail: string },
+  operation: NativeOperation,
   signal: AbortSignal,
 ) => Promise<boolean>
 export type Observation =

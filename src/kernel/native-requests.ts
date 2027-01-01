@@ -11,7 +11,7 @@ import {
   type NativeRequest,
   type NativeResolve,
 } from './native-request-contracts.js'
-import type { NativePrompt } from '../cli/interactive.js'
+import type { NativeOperation, NativePrompt } from '../cli/interactive.js'
 
 type Reply = boolean | string[][]
 interface Entry {
@@ -71,7 +71,7 @@ const request = (
     runId,
     segmentId,
   }: { store: WorkspaceStore; runId: string; segmentId: string },
-  operation: { tool: string; detail: string; questions?: NativeQuestions },
+  operation: NativeOperation & { questions?: NativeQuestions },
   signal: AbortSignal,
 ): Promise<Reply> => {
   if (signal.aborted || table(store).size >= 32) return Promise.resolve(false)
