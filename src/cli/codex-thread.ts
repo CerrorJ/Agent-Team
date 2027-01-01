@@ -36,10 +36,12 @@ const unusedNotifications = [
   'thread/status/changed',
 ]
 
-/** userAgent 以 `<客户端名>/<CLI 版本>` 开头。 */
+/** 客户端名可包含空格，例如嵌入桌面时的 Codex Desktop。 */
 export const isSupportedCodex = (userAgent: unknown): boolean =>
   versionAtLeast(
-    /^[^/\s]+\/(\S+)/.exec(String(userAgent))?.[1] ?? '',
+    /^[^/\r\n]+\/([0-9]+\.[0-9]+\.[0-9]+)(?=\s|$|[-+])/.exec(
+      String(userAgent),
+    )?.[1] ?? '',
     oldestVersion,
   )
 

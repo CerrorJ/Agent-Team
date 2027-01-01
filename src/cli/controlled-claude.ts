@@ -38,7 +38,15 @@ const permissionArgs = (policy: ControlledClaudePolicy): string[] =>
   policy.permission === 'workspace-write'
     ? [
         ...(policy.nativeApproval
-          ? ['--permission-mode', 'default', '--permission-prompts', 'host']
+          ? [
+              '--permission-mode',
+              'default',
+              '--permission-prompts',
+              'host',
+              // host 选择由客户端批准，stdio 才会把请求发到双向控制通道。
+              '--permission-prompt-tool',
+              'stdio',
+            ]
           : ['--dangerously-skip-permissions']),
         // 定时任务由系统统一管理；CLI 自带的计划随本次进程结束而消失。
         '--disallowedTools',

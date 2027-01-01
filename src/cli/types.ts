@@ -64,6 +64,8 @@ export interface CliSessionSummary {
 // runner 记下最后一份，result 事件本身没带统计时用它兜底。
 // tool_call 只为应用层工具（如 request_clarification）发出：
 // tool_start 面向进度展示（带 label），tool_call 携带原始入参供应用层重建状态。
+export type IncompleteRun = 'RUN_TASK_INCOMPLETE' | 'RUN_TOOL_DENIED'
+
 export type CliEvent =
   | { type: 'session'; sessionId: string }
   // 模型信息仅用于卡片展示，不参与会话状态机。Codex 事件未报告模型时使用本机配置兜底。
@@ -96,6 +98,7 @@ export type CliEvent =
   | {
       type: 'result'
       answer: string
+      incomplete?: IncompleteRun
       sessionId?: string
       stats?: CliRunStats
       humanRequest?: import('../domain/human-request.js').HumanPayload
@@ -141,6 +144,7 @@ export interface CliAdapter {
 }
 
 export interface CliRunResult {
+  incomplete?: IncompleteRun
   humanRequest?: import('../domain/human-request.js').HumanPayload
   teamDispatch?: import('../domain/team-dispatch.js').TeamDispatch
   appRequest?: import('../domain/run-tools.js').AppRequest

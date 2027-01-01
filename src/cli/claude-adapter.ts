@@ -28,6 +28,7 @@ interface ClaudeEvent {
   is_error?: unknown
   result?: unknown
   structured_output?: unknown
+  permission_denials?: unknown
   session_id?: unknown
   duration_ms?: unknown
   num_turns?: unknown
@@ -432,35 +433,57 @@ export class ClaudeAdapter implements CliAdapter {
         },
       ]
     }
-    if (this.controlledPolicy?.humanRequests) {
-      const structured = parseStructuredHumanOutput(
-        event.structured_output,
-        this.controlledPolicy,
-      )
+    return this.completedResult(event, sessionId)
+  }
 
-      if (structured.type !== 'result') return [structured]
-      const stats = parseStats(event)
-      return [
-        {
-          ...structured,
-          ...(sessionId ? { sessionId } : {}),
-          ...(stats ? { stats } : {}),
-        },
-      ]
-    }
-    if (typeof event.result !== 'string') return []
+  private completedResult(event: ClaudeEvent, sessionId?: string): CliEvent[] {
+    const outcome = this.controlledPolicy?.humanRequests
+      ? parseStructuredHumanOutput(
+          event.structured_output,
+          this.controlledPolicy,
+        )
+      : typeof event.result === 'string'
+        ? { type: 'result' as const, answer: event.result }
+        : undefined
+
+    if (!outcome) return []
+    if (outcome.type !== 'result') return [outcome]
+
+    // CLI 退出成功仍可能拒绝工具。有效业务请求继续由内核处理。
+    const denied =
+      this.controlledPolicy && hasDeniedTool(event.permission_denials)
+
+    const incomplete =
+      outcome.incomplete ??
+      (denied &&
+      !outcome.humanRequest &&
+      !outcome.appRequest &&
+      !outcome.teamDispatch
+        ? 'RUN_TOOL_DENIED'
+        : undefined)
+
     const stats = parseStats(event)
-    //result.usage 记录的是整次执行累计消耗，可能包含多轮输入、输出和缓存读取.写入 totalTokens，不是当前上下文的总数，当前上下文的总数要等 result.modelUsage 出来才清楚
     return [
       {
-        type: 'result',
-        answer: event.result,
+        ...outcome,
+        ...(incomplete ? { incomplete } : {}),
         ...(sessionId ? { sessionId } : {}),
         ...(stats ? { stats } : {}),
       },
     ]
   }
 }
+
+const hasDeniedTool = (denials: unknown): boolean =>
+  Array.isArray(denials) &&
+  denials.some(
+    (denial) =>
+      isRecord(denial) &&
+      typeof denial.tool_name === 'string' &&
+      denial.tool_name !== '' &&
+      // 跳过一个信息问题不等于拒绝执行操作。
+      denial.tool_name !== 'AskUserQuestion',
+  )
 
 // 普通工具也可能省略 is_error，空回显不能作为业务工具成功证据。
 const confirmedResult = (

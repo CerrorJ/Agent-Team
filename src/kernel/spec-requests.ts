@@ -30,7 +30,7 @@ export const pauseForSpec = (input: {
     lastCall(result.rejectedToolCalls, SPEC_TOOL)
 
   // 主理人可以把方案交给成员写，自己这一轮不必提交。
-  if (!call && run.teamRound !== undefined) return false
+  if (!call && mayOmitSpec(run, result)) return false
   const session = segmentSession(store, run, result)
   const submission = inspectSubmission(run, call)
   if ('payload' in submission) {
@@ -59,6 +59,9 @@ export const pauseForSpec = (input: {
   )
   return true
 }
+
+const mayOmitSpec = (run: Run, result: CliRunResult): boolean =>
+  run.teamRound !== undefined || !!result.incomplete
 
 const inspectSubmission = (
   run: Run,

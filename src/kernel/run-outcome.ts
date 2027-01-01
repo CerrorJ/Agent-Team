@@ -16,6 +16,7 @@ import type { WorkspaceStore } from './workspace-store.js'
 import { pauseForHuman } from './human-pause.js'
 import { pauseForTeam } from './team-dispatch.js'
 import { pauseForSchedule } from './schedule-requests.js'
+import { activitySummary } from './activity-detail.js'
 import { pauseForSpec } from './spec-requests.js'
 
 interface RunOutcome {
@@ -27,7 +28,7 @@ interface RunOutcome {
 }
 interface PreparedOutcome extends RunOutcome {
   current: Run
-  stopped: boolean
+  status: RunStatus
   delivery: ReturnType<typeof collectWorkspaceDelivery> | undefined
 }
 
@@ -38,14 +39,19 @@ export const finishRun = (input: RunOutcome): void => {
     return
   }
   if (input.result && pauseForRequest(input, current, input.result)) return
-  const stopped = current.status === 'stopping'
+  const status = completionStatus(current, input.result)
 
   const delivery =
-    input.result && !stopped ? collectWorkspaceDelivery(current) : undefined
+    status === 'succeeded' ? collectWorkspaceDelivery(current) : undefined
 
   input.store.transaction(() =>
-    persistOutcome({ ...input, current, stopped, delivery }),
+    persistOutcome({ ...input, current, status, delivery }),
   )
+}
+
+const completionStatus = (run: Run, result?: CliRunResult): RunStatus => {
+  if (run.status === 'stopping') return 'stopped'
+  return result && !result.incomplete ? 'succeeded' : 'failed'
 }
 
 /** 依次处理人工请求、定时任务、派活和产品方案；都没有才算本次执行结束。 */
@@ -64,15 +70,9 @@ const pauseForRequest = (
 }
 
 const persistOutcome = (input: PreparedOutcome): void => {
-  const { store, stopped, current, delivery } = input
+  const { store, status, current, delivery, result } = input
   endSegment(store, current.id, input.result)
   const run = store.get('runs', input.runId, runSchema)
-
-  const status: RunStatus = stopped
-    ? 'stopped'
-    : input.result
-      ? 'succeeded'
-      : 'failed'
 
   assertExecutionTransition(run.status, status)
   store.updateRun({
@@ -81,7 +81,7 @@ const persistOutcome = (input: PreparedOutcome): void => {
     version: run.version + 1,
     endedAt: new Date().toISOString(),
     processState: 'confirmed_ended',
-    failureCode: stopped ? null : (input.failureCode ?? null),
+    failureCode: outcomeFailure(input),
   })
   const task = store.get('tasks', run.taskId, taskSchema)
   const succeeded = status === 'succeeded'
@@ -90,8 +90,28 @@ const persistOutcome = (input: PreparedOutcome): void => {
     version: task.version + 1,
     status: succeeded ? completedStatus(task, run) : 'ready',
   })
-  if (succeeded && delivery && input.result)
-    saveDelivery({ store, run, result: input.result, delivery })
+  if (status === 'failed' && result?.incomplete)
+    recordIncomplete(store, run, result)
+
+  if (delivery && result) saveDelivery({ store, run, result, delivery })
+}
+
+const outcomeFailure = ({ status, result, failureCode }: PreparedOutcome) =>
+  status === 'stopped' ? null : (result?.incomplete ?? failureCode ?? null)
+
+// 保留简短说明供用户判断下一步，不生成可验收、合并或传给成员的交付。
+const recordIncomplete = (
+  store: WorkspaceStore,
+  run: Run,
+  result: CliRunResult,
+) => {
+  const detail = activitySummary(result.answer)
+  store.event('run.activity', {
+    id: run.id,
+    version: run.version + 1,
+    label: 'execution_incomplete',
+    ...(detail ? { detail } : {}),
+  })
 }
 
 /** 团队由主理人在内部验收，成员结果与最终交付都不等待用户；单人对话仍由用户验收。 */

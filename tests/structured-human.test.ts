@@ -51,6 +51,17 @@ test('结构化请求无效时不能当执行成功；正常完成仍保留实�
 
   assert.deepEqual(completed, { type: 'result', answer: '实际完成内容' })
 
+  assert.deepEqual(
+    parseStructuredHumanOutput({
+      outcome: { kind: 'incomplete', answer: '文件未修改' },
+    }),
+    {
+      type: 'result',
+      answer: '文件未修改',
+      incomplete: 'RUN_TASK_INCOMPLETE',
+    },
+  )
+
   const legacy = new ClaudeAdapter().parseEvents(
     JSON.stringify({
       type: 'result',
