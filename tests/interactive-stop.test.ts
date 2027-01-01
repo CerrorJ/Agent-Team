@@ -249,3 +249,44 @@ test('插话后出现多个回答时，以最后一个作为结果', async () =>
     assert.equal((await run.result).answer, '按补充修改后的回答')
   })
 })
+
+test(
+  '受控后台作业与前台同组停止，不影响其他会话',
+  { skip: process.platform === 'win32' },
+  async () => {
+    await withDirectory(async (cwd) => {
+      await withDirectory(async (other) => {
+        const peer = await live(other, working)
+        try {
+          const run = await live(cwd, {
+            'turn/start': [{ background: true }, { started: true }],
+          })
+
+          try {
+            const worker = run.server
+              .received()
+              .find((entry) => entry.background)?.background
+
+            assert.ok(worker)
+            process.kill(worker, 0)
+            assert.equal(
+              await run.session.send({ id: 'front', text: '继续前台处理' }),
+              'delivered',
+            )
+            run.controller.abort()
+            await assert.rejects(run.result, /执行已取消/)
+            gone(run.server.starts()[0]!.started!)
+            gone(worker)
+            process.kill(peer.server.starts()[0]!.started!, 0)
+          } finally {
+            run.controller.abort()
+            await run.result.catch(() => {})
+          }
+        } finally {
+          peer.controller.abort()
+          await peer.result.catch(() => {})
+        }
+      })
+    })
+  },
+)

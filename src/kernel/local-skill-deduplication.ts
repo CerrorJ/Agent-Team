@@ -19,7 +19,9 @@ export const mergeLocalSkills = async (
   const budget = { remaining: 32_000_000 }
   const identical = new Map<string, LocalSkill>()
   const results: LocalSkill[] = []
-  for (const { name, description, sources, path } of directories) {
+  for (const { path, ...item } of directories) {
+    const { name, sources } = item
+
     const digest =
       (nameCounts.get(name) ?? 0) > 1
         ? await localSkillFingerprint(path, budget).catch(() => undefined)
@@ -31,7 +33,7 @@ export const mergeLocalSkills = async (
       existing.sources = unionSources(existing.sources, sources)
       continue
     }
-    const item = { name, description, sources }
+
     results.push(item)
     if (key) identical.set(key, item)
   }
@@ -43,14 +45,26 @@ const groupDirectories = (
   discovered: DiscoveredSkill[],
 ): LocalSkillDirectory[] => {
   const directories = new Map<string, LocalSkillDirectory>()
-  for (const { path, source, name, description } of discovered) {
+  for (const {
+    path,
+    source,
+    name,
+    description,
+    declaredVersion,
+  } of discovered) {
     const existing = directories.get(path)
     if (existing) {
       existing.sources = unionSources(existing.sources, [source])
       existing.description ||= description
       continue
     }
-    directories.set(path, { path, name, description, sources: [source] })
+    directories.set(path, {
+      path,
+      name,
+      description,
+      ...(declaredVersion ? { declaredVersion } : {}),
+      sources: [source],
+    })
   }
   return [...directories.values()]
 }

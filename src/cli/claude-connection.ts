@@ -1,6 +1,8 @@
+import { claudeObservation } from './observations.js'
+import { NativePermissions } from './native-permissions.js'
 import { randomUUID } from 'node:crypto'
 import { ClaudeTurns, isRequest } from './claude-turns.js'
-import { versionAtLeast } from './cli-version.js'
+import { minimumInteractiveVersion, versionAtLeast } from './cli-version.js'
 import {
   WorkNotStartedError,
   type CliMessage,
@@ -16,7 +18,7 @@ import type { CliEvent } from './types.js'
 type Fields = Record<string, unknown>
 
 /** 送达回显、撤回与生命周期事件已在此版本实测；更早的版本不使用双向执行。 */
-const oldestVersion = [2, 1, 332] as const
+const oldestVersion = minimumInteractiveVersion.claude
 
 const handshakeTimeoutMs = 60_000
 
@@ -34,6 +36,7 @@ const fieldsOf = (value: unknown): Fields => (isRecord(value) ? value : {})
  * 因此一段里可能有多个 result，没有未读消息时才算完成。
  */
 export class ClaudeConnection implements InteractiveConnection {
+  private readonly permissions: NativePermissions
   /** 已写出、Claude 还没有回显的插话。 */
   private readonly sent = new Map<string, (outcome: SendOutcome) => void>()
   private readonly turns = new ClaudeTurns()
@@ -49,16 +52,24 @@ export class ClaudeConnection implements InteractiveConnection {
   constructor(
     private readonly host: ConnectionHost,
     private readonly parse: (line: string) => CliEvent[],
-  ) {}
+    hostServer?: string,
+  ) {
+    this.permissions = new NativePermissions(host, hostServer)
+  }
 
   async open(request: OpenRequest): Promise<void> {
     const response = await this.initialize()
+    this.host.observe?.({ kind: 'handshake' })
     if (!versionAtLeast(String(response.claude_code_version), oldestVersion))
       throw new WorkNotStartedError('unsupported_version')
     await new Promise<void>((resolve) => {
       this.started = resolve
       this.working = true
-      this.firstMessage = this.writeMessage(request.prompt)
+      this.firstMessage = this.writeMessage(
+        request.prompt,
+        randomUUID(),
+        request.images,
+      )
     })
   }
 
@@ -96,13 +107,16 @@ export class ClaudeConnection implements InteractiveConnection {
     switch (message.type) {
       case 'control_response':
         return this.answered(fieldsOf(message.response))
+      case 'control_cancel_request':
+        return this.permissions.cancel(message.request_id)
       case 'control_request':
-        return this.refuse(message.request_id)
+        return this.permission(message.request_id, message.request)
       case 'command_lifecycle':
         return this.moved(String(message.command_uuid), message.state)
       case 'result':
         return this.turnEnded(this.parse(line))
     }
+    claudeObservation(this.host.observe, message)
     this.observe(message)
     for (const event of this.parse(line)) this.host.emit(event)
   }
@@ -140,10 +154,27 @@ export class ClaudeConnection implements InteractiveConnection {
     return id
   }
 
-  private writeMessage(text: string, uuid: string = randomUUID()): string {
+  private writeMessage(
+    text: string,
+    uuid: string = randomUUID(),
+    images: OpenRequest['images'] = [],
+  ): string {
     this.write({
       type: 'user',
-      message: { role: 'user', content: [{ type: 'text', text }] },
+      message: {
+        role: 'user',
+        content: [
+          { type: 'text', text },
+          ...images.map(({ mimeType, bytes }) => ({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: mimeType,
+              data: bytes.toString('base64'),
+            },
+          })),
+        ],
+      },
       parent_tool_use_id: null,
       uuid,
     })
@@ -162,6 +193,19 @@ export class ClaudeConnection implements InteractiveConnection {
   }
 
   /** 权限已由启动参数决定，正常不会收到询问；不答复会让 Claude 一直等待。 */
+  private permission(id: unknown, request: unknown) {
+    if (
+      !this.host.approve ||
+      !this.firstMessage ||
+      typeof id !== 'string' ||
+      !isRecord(request) ||
+      request.subtype !== 'can_use_tool'
+    )
+      return this.refuse(id)
+    void this.permissions.claude(id, request).then((reply) => {
+      if (!this.host.signal?.aborted && this.state === 'open') this.write(reply)
+    })
+  }
   private refuse(id: unknown): void {
     const response = { subtype: 'error', request_id: id, error: '不支持' }
     this.write({ type: 'control_response', response })

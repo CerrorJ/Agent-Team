@@ -55,3 +55,60 @@ test('CLI 来自角色快照，Claude 角色不会交给 Codex，也不注入空
     database.close()
   }
 })
+
+test('原生提问和权限通过 stdio 双向返回。沿用只读、默认和调度限制', () => {
+  const args = new ClaudeAdapter({
+    permission: 'workspace-write',
+    nativeApproval: true,
+  }).buildArgs('', 'stdin')
+
+  assert.equal(args[args.indexOf('--permission-prompts') + 1], 'host')
+  assert.equal(args[args.indexOf('--permission-prompt-tool') + 1], 'stdio')
+  assert.ok(!args.includes('--dangerously-skip-permissions'))
+  assert.ok(args.includes('CronCreate,CronDelete,CronList'))
+  for (const adapter of [
+    new ClaudeAdapter({ permission: 'read-only', nativeApproval: true }),
+    new ClaudeAdapter({ permission: 'workspace-write' }),
+  ])
+    assert.ok(
+      !adapter.buildArgs('', 'stdin').includes('--permission-prompt-tool'),
+    )
+})
+
+test('正常退出中的工具拒绝单独标记，跳过提问与有效业务请求走原流程', () => {
+  const adapter = new ClaudeAdapter({
+    permission: 'workspace-write',
+    humanRequests: true,
+  })
+
+  const reply = (tool_name: string, outcome: unknown) =>
+    adapter.parseEvents(
+      JSON.stringify({
+        type: 'result',
+        is_error: false,
+        result: 'output',
+        structured_output: { outcome },
+        permission_denials: [{ tool_name, tool_input: { secret: 'ignored' } }],
+      }),
+    )[0]
+
+  const complete = { kind: 'result', answer: '没有完成编辑' }
+  assert.deepEqual(reply('Edit', complete), {
+    type: 'result',
+    answer: complete.answer,
+    incomplete: 'RUN_TOOL_DENIED',
+  })
+  assert.deepEqual(reply('AskUserQuestion', complete), {
+    type: 'result',
+    answer: complete.answer,
+  })
+
+  const request = reply('Edit', {
+    kind: 'plan',
+    title: '待确认',
+    summary: '只请求确认',
+  })
+
+  assert.ok(request?.type === 'result' && request.humanRequest?.kind === 'plan')
+  assert.ok(!request.incomplete)
+})

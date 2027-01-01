@@ -1,9 +1,12 @@
+import { openScheduleQuery } from './schedule-query.js'
+import { endObservation } from './execution-observations.js'
 import { prepareHandoff } from './cli-handoff.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { executionModel } from './model-runtime.js'
-import { runCli, type RunCliOptions } from '../cli/runner.js'
+import type { RunCliOptions } from '../cli/runner.js'
+import { executeWithLiveInput } from '../cli/interactive-execution.js'
 import type { CliRunResult } from '../cli/types.js'
 import { projectSchema, runSchema, type Run } from './business-contracts.js'
 import {
@@ -33,16 +36,17 @@ import {
 
 export type CliExecutionPort = (options: RunCliOptions) => Promise<CliRunResult>
 
+interface ExecutionContext {
+  store: WorkspaceStore
+  runId: string
+  dataDirectory: string
+  controller: AbortController
+  credentials?: CredentialResolver
+}
 /** 执行准备意图先提交；Git 与 CLI 在事务外执行，结束证据返回后再落终态。 */
 export const executeQueuedRun = async (
-  input: {
-    store: WorkspaceStore
-    runId: string
-    dataDirectory: string
-    controller: AbortController
-    credentials?: CredentialResolver
-  },
-  execute: CliExecutionPort = runCli,
+  input: ExecutionContext,
+  execute: CliExecutionPort = executeWithLiveInput,
 ): Promise<void> => {
   const { store, runId, controller } = input
   let staged: Run | undefined
@@ -53,22 +57,20 @@ export const executeQueuedRun = async (
     let run = store.get('runs', runId, runSchema)
 
     handoff = prepareHandoff(store, run, input.dataDirectory)
-    const runtime = await prepareRuntime(input, run, handoff)
+    const access = runAccess(store, run, input.dataDirectory, handoff)
+    const runtime = await executionModel(run, input.credentials, access)
 
-    run = prepareExecutionDirectory({
-      store,
-      run: assertStillPreparing({ store, run, controller }),
-      dataDirectory: input.dataDirectory,
-    })
+    run = prepareExecutionDirectory(input, run)
     staged = run
     prepareRunSkills({ store, run, dataDirectory: input.dataDirectory })
     assertReadOnlyConfig(run)
     controller.signal.throwIfAborted()
     const segmentId = markRunning(store, run)
 
-    const prompt = handoff?.prompt
-    const segment = { ...input, run, segmentId, runtime, handoff: prompt }
-    const result = await execute(buildRunCliOptions(segment))
+    const result = await executeSegment(
+      { ...input, run, segmentId, runtime, handoff: handoff?.prompt },
+      execute,
+    )
 
     await closeLiveInput(store, runId)
     backendLimits.clear(run.roleSnapshot)
@@ -82,6 +84,7 @@ export const executeQueuedRun = async (
 
     settleFailure({ store, runId, failureCode })
   } finally {
+    endObservation(store, runId)
     clearRunPreview(store, runId)
     if (staged) cleanRunSkills(store, staged)
     handoff?.extra?.dispose()
@@ -166,12 +169,16 @@ const prepareInputs = (store: WorkspaceStore, run: Run): Run => {
   return prepared
 }
 
-const prepareExecutionDirectory = (input: {
-  store: WorkspaceStore
-  run: Run
-  dataDirectory: string
-}): Run => {
-  const { store, run, dataDirectory } = input
+const prepareExecutionDirectory = (
+  input: {
+    store: WorkspaceStore
+    controller: AbortController
+    dataDirectory: string
+  },
+  prepared: Run,
+): Run => {
+  const { store, controller, dataDirectory } = input
+  const run = assertStillPreparing({ store, controller, run: prepared })
   const project = store.get('projects', run.projectId, projectSchema)
   if (run.continuation) {
     validateWorkspaceContinuation({ project, run, dataDirectory })
@@ -192,21 +199,6 @@ const assertReadOnlyConfig = (run: Run) => {
     throw new Error('CAPABILITY_UNSUPPORTED')
 }
 
-const prepareRuntime = (
-  input: {
-    store: WorkspaceStore
-    dataDirectory: string
-    credentials?: CredentialResolver
-  },
-  run: Run,
-  handoff: ReturnType<typeof prepareHandoff>,
-) =>
-  executionModel(
-    run,
-    input.credentials,
-    runAccess(input.store, run, input.dataDirectory, handoff),
-  )
-
 const runAccess = (
   store: WorkspaceStore,
   run: Run,
@@ -216,4 +208,32 @@ const runAccess = (
   const access = attachmentAccess(root, run, attachmentSource(store, run))
   if (handoff?.extra) access.directories.push(handoff.extra.directory)
   return access
+}
+
+// 权限由已固定的 Run 决定。通道不可用时保留原有按段查询路径，所有写入仍需确认进程结束。
+const executeSegment = async (
+  input: Parameters<typeof buildRunCliOptions>[0],
+  execute: CliExecutionPort,
+) => {
+  const { run, store, controller, segmentId, runtime } = input
+  const env = runtime.queryEnv
+  const signal = controller.signal
+
+  const query = env
+    ? await openScheduleQuery({ run, store, segmentId, signal }).catch(
+        () => undefined,
+      )
+    : undefined
+
+  try {
+    signal.throwIfAborted()
+    if (query && env) {
+      env.WEFTPILOT_TOOL_TIMING = query.endpoint
+      if (run.appTools?.includes('schedule_manage'))
+        env.WEFTPILOT_QUERY = query.endpoint
+    }
+    return await execute(buildRunCliOptions(input))
+  } finally {
+    query?.close()
+  }
 }

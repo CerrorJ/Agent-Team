@@ -45,7 +45,11 @@ export class JsonRpcClient {
       write: (line: string) => void
       notified: (method: string, params: Params) => void
       /** 返回要答复的结果；undefined 表示不支持该请求。 */
-      requested: (method: string) => Params | undefined
+      requested: (
+        method: string,
+        params: Params,
+        id: string | number,
+      ) => Params | Promise<Params> | undefined
     },
   ) {}
 
@@ -90,9 +94,31 @@ export class JsonRpcClient {
         isRecord(message.params) ? message.params : {},
       )
     // 不答复会让对方一直等待，因此不支持的请求也必须回一个错误。
-    const result = this.peer.requested(method)
+    const id = message.id
+    if (typeof id !== 'number' && typeof id !== 'string') return
+
+    const result = this.peer.requested(
+      method,
+      isRecord(message.params) ? message.params : {},
+      id,
+    )
+
+    if (result instanceof Promise) {
+      void result.then(
+        (reply) => this.reply(id, method, reply),
+        () => this.reply(id, method, undefined),
+      )
+      return
+    }
+    this.reply(id, method, result)
+  }
+  private reply(
+    id: string | number,
+    method: string,
+    result: Params | undefined,
+  ) {
     this.send({
-      id: message.id,
+      id,
       ...(result
         ? { result }
         : { error: { code: -32601, message: `不支持 ${method}` } }),

@@ -17,7 +17,7 @@ test('本机技能只盘点用户目录，允许指向已知技能目录的安�
       await mkdir(directory, { recursive: true })
     await writeFile(
       join(shared, 'SKILL.md'),
-      '---\nname: review-skill\ndescription: Review changes.\n---\nPrivate instructions.',
+      '---\nname: review-skill\ndescription: Review changes.\nmetadata:\n  version: "1.2.3"\n---\nPrivate instructions.',
     )
     await writeFile(
       join(external, 'SKILL.md'),
@@ -29,6 +29,7 @@ test('本机技能只盘点用户目录，允许指向已知技能目录的安�
     assert.deepEqual(await scanLocalSkills(home, {}), [
       {
         sources: ['agents', 'claude'],
+        declaredVersion: '1.2.3',
         name: 'review-skill',
         description: 'Review changes.',
       },

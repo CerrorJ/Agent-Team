@@ -40,6 +40,9 @@ const failurePriority = (failure: ProviderFailure): number => {
 }
 
 /** 结构化输出里提出的请求，随结果一起交给上层。 */
+const incompleteOf = ({ incomplete }: ResultEvent) =>
+  incomplete ? { incomplete } : {}
+
 const requestsOf = (
   event: ResultEvent,
 ): Pick<CliRunResult, 'humanRequest' | 'teamDispatch' | 'appRequest'> => ({
@@ -139,11 +142,13 @@ export class RunCollector {
     this.performedWork = true
     // CLI 自己已从临时网络/限流错误恢复，后续成功结果不应被旧错误覆盖。
     if (this.failure?.retryable) this.failure = undefined
-    if (event.answer) this.answer = event.answer
     if (event.stats) this.stats = event.stats
-    if (!this.answer) return
+    const answer = event.incomplete ? event.answer : event.answer || this.answer
+    if (answer === undefined) return
+    this.answer = answer
     this.result = {
-      answer: this.answer,
+      answer,
+      ...incompleteOf(event),
       ...requestsOf(event),
       ...(this.sessionId ? { sessionId: this.sessionId } : {}),
       ...(this.stats ? { stats: this.stats } : {}),

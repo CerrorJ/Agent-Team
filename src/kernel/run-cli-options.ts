@@ -1,3 +1,5 @@
+import { startObservation } from './execution-observations.js'
+import { askNative, askQuestions } from './native-requests.js'
 import type { RunCliOptions } from '../cli/runner.js'
 import type { ProcessStopReport } from '../cli/process-stop.js'
 import type { CliEvent } from '../cli/types.js'
@@ -9,7 +11,11 @@ import { runSessionId } from './conversation-resume.js'
 import { conversationPrompt } from './conversation-prompt.js'
 import { runSkillContext } from './run-skills.js'
 import { runToolContext } from './run-tools.js'
-import { attachmentContext } from './attachment-store.js'
+import {
+  attachmentContext,
+  nativeImages,
+  attachmentSource,
+} from './attachment-store.js'
 import { activityDetail } from './activity-detail.js'
 import { recordLiveCli } from './live-cli.js'
 import { changeLiveInput } from './live-input.js'
@@ -30,21 +36,26 @@ export const buildRunCliOptions = (input: {
   const { store, run, controller, segmentId, runtime } = input
   const runId = run.id
   const sessionId = runSessionId(run)
+  const observation = startObservation(store, run, !!sessionId)
   return {
-    ...runtime,
+    ...cliRuntime(runtime),
+    ...nativeHandlers(store, run, segmentId),
+    images: nativeImages(
+      input.dataDirectory,
+      run,
+      attachmentSource(store, run),
+    ),
     cwd: run.workDirectory,
     signal: controller.signal,
     timeoutMs: segmentTimeoutMs,
-    prompt:
-      (input.handoff ?? '') +
-      (run.continuation?.prompt ?? conversationPrompt(store, run)) +
-      attachmentContext(store, input.dataDirectory, run) +
-      runToolContext(run) +
-      runSkillContext(run),
+    prompt: segmentPrompt(input),
     ...(sessionId ? { sessionId } : {}),
     stopToolNames: stopTools(run),
+    observe: observation.observe,
     onEvent: (event) => {
       if (controller.signal.aborted) return
+
+      observation.event(event)
 
       const defaultClaude =
         run.roleSnapshot.cli === 'claude' && runtime.environment !== 'isolated'
@@ -52,11 +63,38 @@ export const buildRunCliOptions = (input: {
       if (!recordLiveCli({ store, runId, segmentId, event, defaultClaude }))
         recordActivity({ store, runId, event, controller })
     },
-    onLiveInput: (state) => changeLiveInput(store, runId, state),
-    onProcessStart: (pid) =>
-      recordProcess({ store, segmentId, pid, controller }),
+    onLiveInput: (state) => {
+      if (state === 'unsupported') observation.execution.mode = 'once'
+      changeLiveInput(store, runId, state)
+    },
+    onProcessStart: (pid) => {
+      observation.spawn()
+      recordProcess({ store, segmentId, pid, controller })
+    },
     onProcessStop: (report) => recordStop({ store, runId, controller, report }),
   }
+}
+
+const nativeHandlers = (store: WorkspaceStore, run: Run, segmentId: string) =>
+  run.nativeApproval
+    ? {
+        approve: askNative(store, run.id, segmentId),
+        askQuestions: askQuestions(store, run.id, segmentId),
+      }
+    : {}
+
+const segmentPrompt = (input: Parameters<typeof buildRunCliOptions>[0]) => {
+  const { run, store } = input
+  return (
+    (input.handoff ?? '') +
+    (run.continuation?.prompt ?? conversationPrompt(store, run)) +
+    attachmentContext(store, input.dataDirectory, run) +
+    runToolContext(run) +
+    (input.runtime.queryEnv?.WEFTPILOT_QUERY
+      ? '\n查看本项目计划或运行记录优先用宿主的 schedule_query，可继续本轮。变更仍用 schedule_manage。'
+      : '') +
+    runSkillContext(run, store)
+  )
 }
 
 const recordProcess = (input: {
@@ -160,3 +198,13 @@ const stopTools = (run: Run) => [
     : [DISPATCH_TOOL, `mcp__agent_team__${DISPATCH_TOOL}`]),
   ...(run.appTools ?? []).flatMap((tool) => [tool, `mcp__agent_team__${tool}`]),
 ]
+
+const cliRuntime = ({
+  adapter,
+  env,
+  environment,
+}: Awaited<ReturnType<typeof executionModel>>) => ({
+  adapter,
+  env,
+  ...(environment ? { environment } : {}),
+})

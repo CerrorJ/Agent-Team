@@ -40,7 +40,7 @@ const readHistory = async (
   rpc: JsonRpcClient,
   { cwd, limit = 8 }: ListNativeCliSessionsOptions,
 ) => {
-  const capabilities = await initializeAgy(rpc)
+  const { session: capabilities } = await initializeAgy(rpc)
   if (!isRecord(capabilities.list)) throw new Error('不支持会话列表')
   const items: CliSessionSummary[] = []
   let cursor: string | undefined

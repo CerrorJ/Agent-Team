@@ -1,3 +1,4 @@
+import { nativeRequestSchema } from './native-request-contracts.js'
 import { z } from 'zod'
 import {
   acceptanceSchema,
@@ -36,6 +37,7 @@ export const workspaceSnapshotSchema = z
     requirements: z.array(requirementVersionSchema).default([]),
     teams: z.array(teamVersionSchema).default([]),
     roleReadiness: z.array(roleReadinessSchema).default([]),
+    nativeRequests: z.array(nativeRequestSchema).max(32).optional(),
     humanRequests: z.array(humanRequestSchema).default([]),
     feishuBinding: feishuBindingSchema.nullable().default(null),
     skillSources: z.array(skillSourceSchema).default([]),

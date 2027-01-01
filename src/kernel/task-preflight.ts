@@ -1,3 +1,4 @@
+import { enginePolicies } from './task-engine-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 import { publicError } from './public-errors.js'
 import { executionPlan, preflightCommand } from './execution-plan.js'
@@ -100,6 +101,7 @@ const configurationSummary = ({
   id: task.id,
   version: task.version,
   title: task.title,
+  ...enginePolicies(task.engine),
   goal: task.goal,
   acceptanceCriteria: task.acceptanceCriteria,
   parentTaskId: task.parentTaskId ?? null,

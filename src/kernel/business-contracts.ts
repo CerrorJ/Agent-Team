@@ -1,3 +1,4 @@
+import { nativeResolveSchema } from './native-request-contracts.js'
 import { z } from 'zod'
 import {
   projectSettingsFields,
@@ -47,6 +48,7 @@ export const businessCommandSchema = z.discriminatedUnion('type', [
   ...teamCommandSchemas,
   ...scheduleCommandSchemas,
   taskUpdateRunInputSchema,
+  nativeResolveSchema,
   runSteerCommandSchema,
   projectConfigureCommandSchema,
   projectEnsureDefaultCommandSchema,

@@ -1,4 +1,4 @@
-import { versionAtLeast } from './cli-version.js'
+import { minimumInteractiveVersion, versionAtLeast } from './cli-version.js'
 import { WorkNotStartedError, type OpenRequest } from './interactive.js'
 import {
   isRecord,
@@ -12,7 +12,7 @@ const handshakeTimeoutMs = 20_000
 const openTimeoutMs = 60_000
 
 /** 已对照该版本导出的协议核实；更早的版本可能缺少中途插话的回显。 */
-const oldestVersion = [0, 172, 0] as const
+const oldestVersion = minimumInteractiveVersion.codex
 
 /** 与 exec 的 --dangerously-bypass-approvals-and-sandbox 相同。 */
 const fullAccess = {
@@ -34,14 +34,14 @@ const unusedNotifications = [
   'item/reasoning/textDelta',
   'mcpServer/startupStatus/updated',
   'thread/status/changed',
-  'turn/diff/updated',
-  'turn/plan/updated',
 ]
 
-/** userAgent 以 `<客户端名>/<CLI 版本>` 开头。 */
+/** 客户端名可包含空格，例如嵌入桌面时的 Codex Desktop。 */
 export const isSupportedCodex = (userAgent: unknown): boolean =>
   versionAtLeast(
-    /^[^/\s]+\/(\S+)/.exec(String(userAgent))?.[1] ?? '',
+    /^[^/\r\n]+\/([0-9]+\.[0-9]+\.[0-9]+)(?=\s|$|[-+])/.exec(
+      String(userAgent),
+    )?.[1] ?? '',
     oldestVersion,
   )
 
@@ -52,6 +52,9 @@ const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
 export interface ThreadRequest extends OpenRequest {
+  threadEffort?: (effort: string) => void
+  handshakeReady?: () => void
+  nativeApproval?: boolean
   modelProvider?: string | undefined
 }
 
@@ -67,7 +70,8 @@ export const openCodexThread = async (
   request: ThreadRequest,
 ): Promise<OpenedThread> => {
   try {
-    await handshake(rpc)
+    await handshake(rpc, !!request.handshakeReady)
+    request.handshakeReady?.()
 
     const opened = fieldsOf(
       request.sessionId
@@ -75,6 +79,7 @@ export const openCodexThread = async (
         : await startThread(rpc, request),
     )
 
+    verifyOpened(request, opened)
     const id = text(fieldsOf(opened.thread).id)
     if (!id) throw new WorkNotStartedError('protocol_mismatch')
     return { id, model: text(opened.model) }
@@ -86,12 +91,19 @@ export const openCodexThread = async (
   }
 }
 
-const handshake = async (rpc: JsonRpcClient): Promise<void> => {
+const handshake = async (
+  rpc: JsonRpcClient,
+  observe: boolean,
+): Promise<void> => {
   const response = await rpc.request(
     'initialize',
     {
       clientInfo: { name: 'agent_team', title: 'Agent Team', version: '0.1.0' },
-      capabilities: { optOutNotificationMethods: unusedNotifications },
+      capabilities: {
+        optOutNotificationMethods: observe
+          ? unusedNotifications
+          : [...unusedNotifications, 'turn/diff/updated', 'turn/plan/updated'],
+      },
     },
     handshakeTimeoutMs,
   )
@@ -105,10 +117,15 @@ const handshake = async (rpc: JsonRpcClient): Promise<void> => {
  * 不传 cwd，由进程的当前目录决定。实测在 Git 目录里传入 cwd 且使用完全访问时，
  * Codex 会把该目录作为受信任项目写进用户的 config.toml。
  */
-const startThread = (rpc: JsonRpcClient, request: OpenRequest) =>
+const access = (request: ThreadRequest) =>
+  request.nativeApproval
+    ? { approvalPolicy: 'on-request', sandbox: 'workspace-write' }
+    : fullAccess
+
+const startThread = (rpc: JsonRpcClient, request: ThreadRequest) =>
   rpc.request(
     'thread/start',
-    { ...fullAccess, ...(request.model ? { model: request.model } : {}) },
+    { ...access(request), ...(request.model ? { model: request.model } : {}) },
     openTimeoutMs,
   )
 
@@ -125,7 +142,7 @@ const resumeThread = async (
   return rpc.request(
     'thread/resume',
     {
-      ...fullAccess,
+      ...access(request),
       threadId,
       cwd: request.cwd,
       excludeTurns: true,
@@ -158,4 +175,18 @@ const defaultModel = async (rpc: JsonRpcClient): Promise<CliModelOptions> => {
   const models = Array.isArray(listed.data) ? listed.data.filter(isRecord) : []
   const model = text(models.find((item) => item.isDefault === true)?.model)
   return model ? { model } : {}
+}
+
+const verifyOpened = (
+  request: ThreadRequest,
+  opened: Record<string, unknown>,
+) => {
+  if (
+    request.nativeApproval &&
+    (opened.approvalPolicy !== 'on-request' ||
+      fieldsOf(opened.sandbox).type !== 'workspaceWrite')
+  )
+    throw new WorkNotStartedError('protocol_mismatch')
+  if (!request.reasoningEffort && typeof opened.reasoningEffort === 'string')
+    request.threadEffort?.(opened.reasoningEffort)
 }

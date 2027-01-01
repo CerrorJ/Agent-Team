@@ -10,7 +10,10 @@ import {
 
 export interface ControlledClaudePolicy {
   permission: 'read-only' | 'workspace-write'
+  nativeApproval?: boolean
   humanRequests?: boolean
+  serverName?: string
+  appTools?: import('./trusted-app-tools.js').TrustedAppTools
   teamDispatch?: boolean
   requestTools?: readonly RunTool[] | undefined
   /** 使用角色自己的模型服务和密钥，不能再读入本机配置里的端点。 */
@@ -34,7 +37,17 @@ const outputInstructions = (policy: ControlledClaudePolicy): string =>
 const permissionArgs = (policy: ControlledClaudePolicy): string[] =>
   policy.permission === 'workspace-write'
     ? [
-        '--dangerously-skip-permissions',
+        ...(policy.nativeApproval
+          ? [
+              '--permission-mode',
+              'default',
+              '--permission-prompts',
+              'host',
+              // host 选择由客户端批准，stdio 才会把请求发到双向控制通道。
+              '--permission-prompt-tool',
+              'stdio',
+            ]
+          : ['--dangerously-skip-permissions']),
         // 定时任务由系统统一管理；CLI 自带的计划随本次进程结束而消失。
         '--disallowedTools',
         'CronCreate,CronDelete,CronList',
@@ -73,7 +86,8 @@ export const controlledClaudeArgs = (input: {
     '--include-partial-messages',
   ]
 
-  if (input.policy.humanRequests)
+  if (input.policy.appTools) args.push(...hostArgs(input.policy))
+  else if (input.policy.humanRequests)
     args.push(
       '--json-schema',
       humanOutputJsonSchema(input.policy),
@@ -86,4 +100,21 @@ export const controlledClaudeArgs = (input: {
   args.push('-p')
   if (input.promptInput === 'argument') args.push(input.prompt)
   return args
+}
+
+const hostArgs = (policy: ControlledClaudePolicy) => {
+  if (
+    policy.permission !== 'workspace-write' ||
+    policy.humanRequests ||
+    !policy.serverName
+  )
+    throw new Error('CAPABILITY_UNSUPPORTED')
+  return [
+    '--mcp-config',
+    JSON.stringify({ mcpServers: { [policy.serverName]: policy.appTools } }),
+    '--append-system-prompt',
+    '平时直接回答。业务澄清、审批、派活、方案与调度仅使用本轮宿主 ' +
+      policy.serverName +
+      ' 注册的工具。提交需等待的请求后立即结束本轮，未收到审批不得执行。工具不可用时说明原因，禁止用文本模拟请求。',
+  ]
 }

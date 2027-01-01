@@ -1,5 +1,6 @@
 import { appToolNames } from './app-tools.js'
 import { isRecord } from './json-rpc-client.js'
+import type { Observation } from './interactive.js'
 import type { CliEvent, CliRunStats } from './types.js'
 
 type Fields = Record<string, unknown>
@@ -21,10 +22,14 @@ const toolInput = (update: Fields) => {
 
 export class AgyEvents {
   private readonly tools = new Map<string, string | undefined>()
+  private readonly workers = new Map<string, 'pending' | 'running' | 'ended'>()
   private readonly stats: CliRunStats = {}
   private answer = ''
 
-  constructor(private readonly emit: (event: CliEvent) => void) {}
+  constructor(
+    private readonly emit: (event: CliEvent) => void,
+    private readonly observe?: (event: Observation) => void,
+  ) {}
 
   update(update: Fields): void {
     switch (update.sessionUpdate) {
@@ -62,6 +67,7 @@ export class AgyEvents {
     if (typeof id !== 'string' || !id) return
 
     if (!this.tools.has(id)) this.startTool(id, update)
+    this.updateWorker(id, update)
     if (update.status !== 'completed' && update.status !== 'failed') return
     const output = update.rawOutput
 
@@ -76,6 +82,22 @@ export class AgyEvents {
       failed,
       ...(input ? { input } : {}),
     })
+  }
+
+  private updateWorker(id: string, { name, status }: Fields) {
+    const state = this.workers.get(id)
+    if (!state && name !== 'invoke_subagent') return
+    if (state === 'ended') return
+    if (status === 'pending') {
+      if (!state) this.workers.set(id, 'pending')
+      return
+    }
+    const ended = status === 'completed' || status === 'failed'
+    const next = ended ? 'ended' : 'running'
+    if (state === next) return
+    // 工具更新可能只带 ID。完成状态优先，乱序的开始更新不能恢复计数。
+    this.workers.set(id, next)
+    this.observe?.({ kind: 'worker', id: id.slice(0, 160), state: next })
   }
 
   private startTool(id: string, update: Fields): void {

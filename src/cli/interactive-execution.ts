@@ -12,12 +12,14 @@ export const executeWithLiveInput = async (
   options: RunCliOptions,
 ): Promise<CliRunResult> => {
   const plan = options.adapter.interactivePlan?.()
+  if (!plan && options.approve) throw new Error('CAPABILITY_UNSUPPORTED')
   if (!plan) return runOnce(options)
   const deadline = Date.now() + totalTimeoutMs(options)
   try {
     return await runInteractive(options, plan)
   } catch (error) {
     if (!(error instanceof WorkNotStartedError)) throw error
+    if (options.approve) throw new Error('CAPABILITY_UNSUPPORTED')
     return fallBack(options, error, deadline)
   }
 }

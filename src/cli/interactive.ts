@@ -19,7 +19,13 @@ export interface CliMessage {
  */
 export type SendOutcome = 'delivered' | 'rejected' | 'unknown'
 
+export interface InputImage {
+  path: string
+  mimeType: string
+  bytes: Buffer
+}
 export interface OpenRequest {
+  images?: readonly InputImage[] | undefined
   prompt: string
   cwd: string
   /** 缺省为新会话。 */
@@ -52,7 +58,27 @@ export interface InteractiveConnection {
   close(): void
 }
 
+export type NativePurpose = 'host-query' | 'host-request'
+export interface NativeOperation {
+  tool: string
+  detail: string
+  purpose?: NativePurpose
+}
+export type NativePrompt = (
+  operation: NativeOperation,
+  signal: AbortSignal,
+) => Promise<boolean>
+export type Observation =
+  | { kind: 'threadEffort'; effort: string }
+  | { kind: 'handshake' }
+  | { kind: 'plan'; items: string[] }
+  | { kind: 'diff'; text: string }
+  | { kind: 'worker'; id: string; state: 'running' | 'ended' }
 export interface ConnectionHost {
+  observe?: ((event: Observation) => void) | undefined
+  askQuestions?: import('./native-questions.js').AskQuestions | undefined
+  approve?: NativePrompt | undefined
+  signal?: AbortSignal
   write(line: string): void
   emit(event: CliEvent): void
   /**

@@ -68,7 +68,13 @@ test('一次对话里依次查看、修改、暂停、恢复、立即执行、�
 
   const f = await conversation([
     manage({ action: 'add', prompt: '巡检', rule: weekdays }),
-    manage({ action: 'list' }),
+    async (options) => {
+      // 在创建回执交给同一会话时核对 ID，避免轮询与删除步骤竞争。
+      id.current = (await f.snapshot()).schedules[0]?.id ?? ''
+      assert.ok(id.current)
+      assert.ok(options.prompt.includes(id.current))
+      return manage({ action: 'list' })(options)
+    },
     step(() => ({
       action: 'update',
       id: id.current,
@@ -85,7 +91,6 @@ test('一次对话里依次查看、修改、暂停、恢复、立即执行、�
 
   try {
     const runId = await f.start(f.taskId)
-    while (!id.current) id.current = (await f.snapshot()).schedules[0]?.id ?? ''
     const run = await f.settled(runId)
     assert.equal(run.status, 'succeeded')
     const prompts = f.calls.map((call) => call.prompt)

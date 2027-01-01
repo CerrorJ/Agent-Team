@@ -1,3 +1,5 @@
+import { agyObservation } from './observations.js'
+import { NativePermissions } from './native-permissions.js'
 import { AgyEvents } from './agy-events.js'
 import { openAgySession } from './agy-session.js'
 import type {
@@ -14,6 +16,7 @@ type Receipt = (outcome: SendOutcome) => void
 
 /** agy 1.5.18 接到插话会提前结束前一个 prompt。最后一个请求才给出整轮用量。 */
 export class AgyConnection implements InteractiveConnection {
+  private readonly permissions: NativePermissions
   private readonly rpc: JsonRpcClient
   private readonly events: AgyEvents
   private readonly receipts = new Set<Receipt>()
@@ -29,11 +32,14 @@ export class AgyConnection implements InteractiveConnection {
     private readonly host: ConnectionHost,
     private readonly tools: TrustedAppTools,
   ) {
-    this.events = new AgyEvents((event) => host.emit(event))
+    this.permissions = new NativePermissions(host)
+    this.events = new AgyEvents((event) => host.emit(event), host.observe)
     this.rpc = new JsonRpcClient({
       jsonrpc: '2.0',
       write: (line) => host.write(line),
       notified: (method, params) => {
+        if (method === '$/cancel_request')
+          return this.permissions.cancel(params.requestId)
         if (
           this.ended ||
           !this.sessionId ||
@@ -43,10 +49,18 @@ export class AgyConnection implements InteractiveConnection {
         if (method === 'session/update' && isRecord(params.update))
           this.update(params.update)
       },
-      requested: (method) =>
-        method === 'session/request_permission'
-          ? { outcome: { outcome: 'cancelled' } }
-          : undefined,
+      requested: (method, params, id) => {
+        if (method !== 'session/request_permission') return undefined
+        if (
+          this.host.approve &&
+          this.sessionId &&
+          params.sessionId === this.sessionId &&
+          !this.ended &&
+          !this.stopping
+        )
+          return this.permissions.agy(id, params)
+        return { outcome: { outcome: 'cancelled' } }
+      },
     })
   }
 
@@ -56,7 +70,13 @@ export class AgyConnection implements InteractiveConnection {
 
   async open(request: OpenRequest): Promise<void> {
     try {
-      const { id, model } = await openAgySession(this.rpc, request, this.tools)
+      const { id, model } = await openAgySession(
+        this.rpc,
+        request,
+        this.tools,
+        () => this.host.observe?.({ kind: 'handshake' }),
+      )
+
       if (this.ended || this.stopping) return
       this.sessionId = id
       this.host.emit({ type: 'session', sessionId: id })
@@ -69,7 +89,9 @@ export class AgyConnection implements InteractiveConnection {
       // agy 也有自己的定时任务工具，不能把宿主业务写到另一套计划中。
       this.prompt(
         request.prompt +
-          '\n\n宿主工具规则：审批、澄清和派活请使用 agent_team 的对应工具。管理定时任务只能使用 mcp_agent_team_schedule_manage，禁止使用内置 schedule。工具不可用时说明原因。',
+          '\n\n宿主工具规则：审批、澄清和派活请使用 agent_team 的对应工具。管理定时任务只能使用 mcp_agent_team_schedule_manage 进行变更，禁止使用内置 schedule。工具不可用时说明原因。',
+        undefined,
+        request.images,
       )
     } catch (error) {
       this.fail(error)
@@ -88,6 +110,7 @@ export class AgyConnection implements InteractiveConnection {
   // agy 并发处理 stdin 请求。启动时连续写两条 prompt，模型可能先收到补充。
   // 等到本会话的进度才开放插话，且每次只让一个新请求接替正在处理的请求。
   private update(update: Record<string, unknown>): void {
+    agyObservation(this.host.observe, update)
     this.events.update(update)
     if (
       update.sessionUpdate !== 'usage_update' &&
@@ -106,12 +129,23 @@ export class AgyConnection implements InteractiveConnection {
     this.prompt(next.text, next.resolve)
   }
 
-  private prompt(text: string, receipt?: Receipt): void {
+  private prompt(
+    text: string,
+    receipt?: Receipt,
+    images: OpenRequest['images'] = [],
+  ): void {
     this.pending++
     void this.rpc
       .request('session/prompt', {
         sessionId: this.sessionId,
-        prompt: [{ type: 'text', text }],
+        prompt: [
+          { type: 'text', text },
+          ...images.map(({ mimeType, bytes }) => ({
+            type: 'image',
+            mimeType,
+            data: bytes.toString('base64'),
+          })),
+        ],
       })
       .then(
         (response) => this.completed(response),

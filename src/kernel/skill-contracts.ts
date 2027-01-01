@@ -19,6 +19,10 @@ export const localSkillsSchema = z
   .array(
     z
       .object({
+        declaredVersion: z
+          .string()
+          .regex(/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/)
+          .optional(),
         sources: z.array(localSkillSourceSchema).min(1).max(3),
         name: z.string().min(1).max(240),
         description: z.string().max(1024),

@@ -20,7 +20,11 @@ const secretPatterns: readonly [RegExp, string][] = [
 /** 命令保存原文，其他工具保存文件或查询摘要；统一成一行并限制长度。 */
 export const activityDetail = (event: CliEvent): string | undefined => {
   if (event.type !== 'tool_start') return undefined
-  const text = (event.command ?? event.detail ?? '').replace(/\s+/g, ' ').trim()
+  return activitySummary(event.command ?? event.detail ?? '')
+}
+
+export const activitySummary = (value: string): string | undefined => {
+  const text = value.replace(/\s+/g, ' ').trim()
   if (!text) return undefined
 
   const safe = secretPatterns.reduce(

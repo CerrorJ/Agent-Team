@@ -92,7 +92,7 @@ const readEntry = async (
     return {
       source: root.source,
       name,
-      description: descriptionOf(text, name),
+      ...metadataOf(text, name),
       path,
     }
   } finally {
@@ -110,11 +110,22 @@ const isChild = (root: string, path: string) => {
   )
 }
 
-const descriptionOf = (text: string, directory: string): string => {
+const metadataOf = (text: string, directory: string) => {
   try {
-    return readSkillMetadata({ text, directory }).description
+    const meta = readSkillMetadata({ text, directory })
+    const raw = meta.version ?? meta.metadata?.version
+
+    const version =
+      typeof raw === 'number' || typeof raw === 'string' ? String(raw) : ''
+
+    return {
+      description: meta.description,
+      ...(/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,63}$/.test(version)
+        ? { declaredVersion: version }
+        : {}),
+    }
   } catch {
     // 非标准本地技能仍可盘点，不用正文替代描述。
-    return ''
+    return { description: '' }
   }
 }

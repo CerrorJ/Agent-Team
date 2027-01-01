@@ -113,6 +113,10 @@ const migrations: readonly SchemaMigration[] = [
   contractGate(21),
   // 两条开发线曾共用 v20。合并后的数据还包括交接、附件和插话，请阻止旧内核写入。
   contractGate(22),
+  // 原生权限策略固化在任务和 Run 上，旧内核不能静默降级。
+  contractGate(23),
+  // Claude 业务工具策略随任务与执行固定。
+  contractGate(24),
 ]
 
 export const workspaceSchemaVersions: readonly number[] = migrations.map(

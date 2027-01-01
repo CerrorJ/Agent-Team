@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -50,7 +51,7 @@ export const stageAttachment = (
     name: safeName(input.name),
     size: content.length,
     sha256: createHash('sha256').update(content).digest('hex'),
-    kind: isImage(content) ? 'image' : 'file',
+    kind: imageType(content) ? 'image' : 'file',
   }
 
   const target = attachmentDirectory(dataDirectory, attachment.id)
@@ -71,7 +72,10 @@ export const resolveAttachments = (
   [...new Set(ids ?? [])].map((id) => {
     const path = join(attachmentDirectory(dataDirectory, id), recordName)
     if (!existsSync(path)) throw new Error('ATTACHMENT_NOT_FOUND')
-    return attachmentSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+    const entry = attachmentSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+    if (entry.id !== id || safeName(entry.name) !== entry.name)
+      throw new Error('ATTACHMENT_NOT_FOUND')
+    return entry
   })
 
 /** 名称会成为真实文件名：去掉路径与各平台保留字符，避免越界或在 Windows 上无法创建。 */
@@ -97,17 +101,46 @@ const safeName = (name: string): string => {
     : result
 }
 
-/** 按文件头判断，不相信扩展名；两家 CLI 都支持这四种格式。 */
-const isImage = (content: Buffer): boolean => {
-  const head = content.subarray(0, 12)
-  return (
-    head.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ||
-    head.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) ||
-    head.subarray(0, 4).toString('latin1') === 'GIF8' ||
-    (head.subarray(0, 4).toString('latin1') === 'RIFF' &&
-      head.subarray(8, 12).toString('latin1') === 'WEBP')
+export const imageType = (content: Buffer) => {
+  const header = content.subarray(0, 12)
+  if (header.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')))
+    return 'image/png'
+  if (header.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')))
+    return 'image/jpeg'
+  if (header.subarray(0, 4).toString('latin1') === 'GIF8') return 'image/gif'
+  if (
+    header.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    header.subarray(8, 12).toString('latin1') === 'WEBP'
   )
+    return 'image/webp'
+  return undefined
 }
+
+/** 装载前复核固定快照。只把本轮新图片交给双向协议，禁止目录或文件链接扩大读取范围。 */
+export const nativeImages = (root: string, run: Run, source?: Run) =>
+  newAttachments(run, source)
+    .filter((item) => item.kind === 'image')
+    .map((item) => {
+      const path = attachmentPath(root, item)
+      const dir = attachmentDirectory(root, item.id)
+      if (
+        safeName(item.name) !== item.name ||
+        !lstatSync(attachmentsRoot(root)).isDirectory() ||
+        !lstatSync(dir).isDirectory()
+      )
+        throw new Error('ATTACHMENT_NOT_FOUND')
+      const stat = lstatSync(path, { throwIfNoEntry: false })
+      if (!stat?.isFile() || stat.size !== item.size)
+        throw new Error('ATTACHMENT_NOT_FOUND')
+      const bytes = readFileSync(path)
+      const mimeType = imageType(bytes)
+      if (
+        !mimeType ||
+        createHash('sha256').update(bytes).digest('hex') !== item.sha256
+      )
+        throw new Error('ATTACHMENT_NOT_FOUND')
+      return { path, mimeType, bytes }
+    })
 
 /** 首条消息与后续补充的附件；同一 CLI 会话里模型可能回头再看之前的文件。 */
 const runAttachments = (run: Run): Attachment[] => [

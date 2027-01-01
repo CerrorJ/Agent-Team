@@ -11,7 +11,12 @@ const retryContext = (run: Run): string => {
 }
 
 export const executionPrompt = (run: Run): string => {
-  const goal = `${run.goalSnapshot}\n验收条件：${run.acceptanceSnapshot}\n此前退回意见：${run.feedbackSnapshot || '无'}${retryContext(run)}`
+  const acceptance =
+    run.acceptanceSnapshot === run.goalSnapshot
+      ? '同任务目标'
+      : run.acceptanceSnapshot
+
+  const goal = `${run.goalSnapshot}\n验收条件：${acceptance}\n此前退回意见：${run.feedbackSnapshot || '无'}${retryContext(run)}`
 
   const requirement = run.requirementSnapshot
 

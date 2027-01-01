@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { Run } from './business-contracts.js'
@@ -7,7 +8,7 @@ export const runToolPolicy = (run: Run) => {
   const server = humanMcpRuntime(run)
   return {
     permission: run.roleSnapshot.permission,
-    humanRequests: run.roleSnapshot.cli === 'claude',
+    humanRequests: run.roleSnapshot.cli === 'claude' && !server,
     teamDispatch: run.teamRound !== undefined,
     ...(run.roleSnapshot.cli === 'claude'
       ? { requestTools: run.appTools }
@@ -18,7 +19,11 @@ export const runToolPolicy = (run: Run) => {
 
 /** 打包态使用宿主内嵌 Node；开发态显式加载 tsx，均不依赖 PATH 中的另一份 Node。 */
 export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
-  if (run.roleSnapshot.cli === 'claude') return undefined
+  if (
+    run.roleSnapshot.cli === 'claude' &&
+    (!run.claudeTools || run.roleSnapshot.permission === 'read-only')
+  )
+    return undefined
   const development = import.meta.url.endsWith('.ts')
 
   const script = fileURLToPath(
@@ -50,8 +55,13 @@ export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
     command: process.execPath,
     args,
     env: {
+      ...(run.roleSnapshot.cli === 'claude'
+        ? { WEFTPILOT_RECEIPT: randomUUID() }
+        : {}),
       ELECTRON_RUN_AS_NODE: '1',
       NODE_OPTIONS: '',
+      WEFTPILOT_QUERY: '',
+      WEFTPILOT_TOOL_TIMING: '',
       WEFTPILOT_MODEL_SECRET: '',
       ANTHROPIC_API_KEY: '',
       ANTHROPIC_AUTH_TOKEN: '',

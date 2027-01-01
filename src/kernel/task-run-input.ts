@@ -1,3 +1,4 @@
+import { enginePolicies } from './task-engine-contracts.js'
 import {
   taskSchema,
   roleVersionSchema,
@@ -123,7 +124,11 @@ const selectedEngine = (
   const model = command.model
   assertEngineModel(store, cli, model)
   return {
-    engine: { cli, ...(model ? { selection: model } : {}) },
+    engine: {
+      cli,
+      ...enginePolicies(task.engine),
+      ...(model ? { selection: model } : {}),
+    },
     runModelProfileRef: null,
   }
 }

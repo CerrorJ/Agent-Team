@@ -1,5 +1,7 @@
 // 假的 codex app-server：按行收发 JSON-RPC，按测试给出的剧本应答。
 // 消息形状取自真实 codex-cli 0.172.0（由本机回环假模型端点驱动录得）。
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { appendFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
@@ -38,6 +40,16 @@ const defaults = {
 }
 
 const steps = {
+  background: async () => {
+    // 真正的同组子进程，独立设置退出上限，测试异常也不会永久驻留。
+    const child = spawn(
+      process.execPath,
+      ['-e', "process.send('ready'); setTimeout(()=>process.exit(),15000)"],
+      { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
+    )
+    await once(child, 'message')
+    record({ background: child.pid })
+  },
   reply: (result, message) => send({ id: message.id, result }),
   refuse: (text, message) =>
     send({ id: message.id, error: { code: -32600, message: text } }),

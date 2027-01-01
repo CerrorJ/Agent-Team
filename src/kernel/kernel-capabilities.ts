@@ -45,4 +45,11 @@ export const kernelCapabilities = [
   'attachments',
   'run-steer',
   'agy-acp',
+  'cli-execution-profile',
+  'native-approval',
+  'native-questions',
+  'host-tool-load',
+  'execution-observations',
+  'claude-host-tools',
+  'schedule-query',
 ] as const

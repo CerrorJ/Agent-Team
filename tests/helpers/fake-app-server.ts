@@ -18,6 +18,7 @@ export interface Received {
   result?: unknown
   error?: unknown
   started?: number
+  background?: number
   cwd?: string
 }
 

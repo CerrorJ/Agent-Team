@@ -1,4 +1,5 @@
-﻿import { AgyAdapter } from '../cli/agy-adapter.js'
+﻿import { randomUUID } from 'node:crypto'
+import { AgyAdapter } from '../cli/agy-adapter.js'
 import { ClaudeAdapter } from '../cli/claude-adapter.js'
 import { CodexAdapter } from '../cli/codex-adapter.js'
 import type { Run } from './business-contracts.js'
@@ -15,32 +16,37 @@ import {
 export const executionModel = async (
   run: Run,
   credentials?: CredentialResolver,
-  attachments?: { directories: string[]; images: string[] },
+  attachments: { directories: string[]; images: string[] } = {
+    directories: [],
+    images: [],
+  },
 ): Promise<{
+  queryEnv?: Record<string, string>
   adapter: CliAdapter
   env: Record<string, string>
   environment?: 'isolated'
 }> => {
   const role = run.roleSnapshot
+  assertApprovalPolicy(run)
   const profile = role.modelProfileSnapshot
   const custom = await resolveProvider({ profile, cli: role.cli, credentials })
-  const policy = withAttachments(runToolPolicy(run), attachments)
 
-  if (role.cli === 'agy') {
-    assertEnginePermission(role, role.cli)
-    if (!policy.appTools) throw new Error('CAPABILITY_UNSUPPORTED')
-    return {
-      adapter: new AgyAdapter(policy.appTools),
-      env: {
-        ...(role.model ? { AGY_MODEL: role.model } : {}),
-        ...effortEnvironment(run),
-      },
-    }
+  const policy = {
+    ...runToolPolicy(run),
+    attachments,
+    nativeApproval: Boolean(run.nativeApproval),
   }
+
+  if (role.cli === 'agy') return agyRuntime(run, policy)
 
   const adapter =
     role.cli === 'claude'
-      ? new ClaudeAdapter({ ...policy, customProvider: custom !== undefined })
+      ? new ClaudeAdapter({
+          ...policy,
+          serverName:
+            'agent_team_' + randomUUID().replaceAll('-', '').slice(0, 16),
+          customProvider: custom !== undefined,
+        })
       : new CodexAdapter({
           ...policy,
           ...(custom ? { providerBaseUrl: custom.baseUrl } : {}),
@@ -50,6 +56,7 @@ export const executionModel = async (
 
   return {
     adapter,
+    ...(policy.appTools ? { queryEnv: policy.appTools.env } : {}),
     ...(custom ? { environment: 'isolated' as const } : {}),
     env: {
       ...(role.model ? { [modelKey]: role.model } : {}),
@@ -58,11 +65,6 @@ export const executionModel = async (
     },
   }
 }
-
-const withAttachments = (
-  policy: ReturnType<typeof runToolPolicy>,
-  attachments: { directories: string[]; images: string[] } | undefined,
-) => (attachments ? { ...policy, attachments } : policy)
 
 /** 本次对话选择的推理强度优先于模型配置；都未指定时由 CLI 决定。 */
 const effortEnvironment = (run: Run): Record<string, string> => {
@@ -122,4 +124,26 @@ const validateSecret = (value: unknown): string => {
   if (typeof value !== 'string' || !value || value.length > 16384)
     throw new Error('MODEL_CREDENTIAL_REQUIRED')
   return value
+}
+
+const agyModel = (model: string): Record<string, string> =>
+  model ? { AGY_MODEL: model } : {}
+
+const assertApprovalPolicy = (run: Run) => {
+  if (run.nativeApproval && run.roleSnapshot.permission === 'read-only')
+    throw new Error('CAPABILITY_UNSUPPORTED')
+}
+
+const agyRuntime = (
+  run: Run,
+  policy: ReturnType<typeof runToolPolicy> & { nativeApproval: boolean },
+) => {
+  const role = run.roleSnapshot
+  assertEnginePermission(role, role.cli)
+  if (!policy.appTools) throw new Error('CAPABILITY_UNSUPPORTED')
+  return {
+    queryEnv: policy.appTools.env,
+    adapter: new AgyAdapter(policy.appTools, policy.nativeApproval),
+    env: { ...agyModel(role.model), ...effortEnvironment(run) },
+  }
 }

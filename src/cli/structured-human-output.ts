@@ -20,6 +20,10 @@ const resultOutcome = z
   })
   .strict()
 
+const incompleteOutcome = resultOutcome.extend({
+  kind: z.literal('incomplete'),
+})
+
 const dispatchOutcome = z
   .object({ kind: z.literal('dispatch'), request: teamDispatchSchema })
   .strict()
@@ -33,7 +37,7 @@ const specOutcome = z
   .strict()
 
 const description =
-  '正常完成输出 kind=result 和简短 answer；需要所有者澄清、确认方案或单次操作时，输出对应 clarification/plan/operation 请求并停止工作，不得自答或先执行待批准操作。'
+  '正常完成输出 kind=result 和简短 answer；任务尚未完成时用 kind=incomplete 和说明；需要所有者澄清、确认方案或单次操作时，输出对应 clarification/plan/operation 请求并停止工作，不得自答或先执行待批准操作。'
 
 const envelopeSchema = ({
   teamDispatch,
@@ -44,6 +48,7 @@ const envelopeSchema = ({
       outcome: z
         .discriminatedUnion('kind', [
           resultOutcome,
+          incompleteOutcome,
           ...submittedPayloadSchema.options,
           ...(teamDispatch ? [dispatchOutcome] : []),
           ...(requestTools.includes(SCHEDULE_TOOL) ? [scheduleOutcome] : []),
@@ -86,6 +91,12 @@ export const parseStructuredHumanOutput = (
   switch (outcome.kind) {
     case 'result':
       return { type: 'result', answer: outcome.answer }
+    case 'incomplete':
+      return {
+        type: 'result',
+        answer: outcome.answer,
+        incomplete: 'RUN_TASK_INCOMPLETE',
+      }
     case 'dispatch':
       return {
         type: 'result',

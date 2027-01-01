@@ -1,3 +1,5 @@
+import { codexObservation } from './observations.js'
+import { NativePermissions } from './native-permissions.js'
 import { CodexItemEvents, tokenStats, turnError } from './codex-app-events.js'
 import { openCodexThread } from './codex-thread.js'
 import {
@@ -25,8 +27,7 @@ interface SentMessage {
 const textInput = (text: string) => [{ type: 'text', text }]
 
 /**
- * 审批策略是 never 且不用沙箱，正常不会收到审批请求。仍然收到时一律不同意，
- * 与 exec 一致；不答复会让 turn 永远等待。
+ * 默认拒绝未接管的请求。只有本段启用且身份匹配的命令和提问进入交互通道。
  */
 const serverReplies: Record<string, Fields> = {
   'item/commandExecution/requestApproval': { decision: 'decline' },
@@ -39,6 +40,7 @@ const serverReplies: Record<string, Fields> = {
  * 子代理和旧 turn 的通知共用同一条连接，因此只处理本会话当前 turn 的内容。
  */
 export class CodexConnection implements InteractiveConnection {
+  private readonly permissions: NativePermissions
   private readonly rpc: JsonRpcClient
   private readonly items = new CodexItemEvents()
   private readonly sent = new Map<string, SentMessage>()
@@ -54,16 +56,41 @@ export class CodexConnection implements InteractiveConnection {
     private readonly host: ConnectionHost,
     private readonly modelProvider?: string,
   ) {
+    this.permissions = new NativePermissions(host)
     this.rpc = new JsonRpcClient({
       write: (line) => host.write(line),
       notified: (method, params) => this.notified(method, params),
-      requested: (method) => serverReplies[method],
+      requested: (method, params, id) => this.serverRequest(method, params, id),
     })
+  }
+
+  private serverRequest(method: string, params: Fields, id: string | number) {
+    const active =
+      this.turnId &&
+      params.threadId === this.threadId &&
+      params.turnId === this.turnId &&
+      !this.ended
+
+    if (method === 'item/tool/requestUserInput')
+      return active ? this.permissions.codexInput(id, params) : { answers: {} }
+    if (
+      method === 'item/commandExecution/requestApproval' &&
+      this.host.approve &&
+      active
+    )
+      return this.permissions.codex(id, params)
+    return serverReplies[method]
   }
 
   async open(request: OpenRequest): Promise<void> {
     const { id: threadId, model } = await openCodexThread(this.rpc, {
       ...request,
+      ...(this.host.observe
+        ? { handshakeReady: () => this.host.observe?.({ kind: 'handshake' }) }
+        : {}),
+      threadEffort: (effort) =>
+        this.host.observe?.({ kind: 'threadEffort', effort }),
+      nativeApproval: Boolean(this.host.approve),
       modelProvider: this.modelProvider,
     })
 
@@ -74,7 +101,13 @@ export class CodexConnection implements InteractiveConnection {
         'turn/start',
         {
           threadId,
-          input: textInput(request.prompt),
+          input: [
+            ...textInput(request.prompt),
+            ...(request.images ?? []).map(({ path }) => ({
+              type: 'localImage',
+              path,
+            })),
+          ],
           ...(request.reasoningEffort
             ? { effort: request.reasoningEffort }
             : {}),
@@ -162,6 +195,8 @@ export class CodexConnection implements InteractiveConnection {
   private notified(method: string, params: Fields): void {
     if (this.ended || !this.threadId || params.threadId !== this.threadId)
       return
+    if (method === 'serverRequest/resolved')
+      return this.permissions.cancel(params.requestId)
     if (method === 'turn/started') return this.activate(params)
     if (method === 'turn/completed') return this.completed(params.turn)
     if (this.turnId && params.turnId === this.turnId)
@@ -170,6 +205,7 @@ export class CodexConnection implements InteractiveConnection {
 
   private progressed(method: string, params: Fields): void {
     const item = isRecord(params.item) ? params.item : {}
+    codexObservation(this.host.observe, method, params)
     switch (method) {
       case 'item/started':
         this.echoed(item)

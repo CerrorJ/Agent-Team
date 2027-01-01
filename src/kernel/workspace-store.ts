@@ -1,3 +1,4 @@
+import { pendingNative } from './native-requests.js'
 import { ProjectFeishuStore } from './project-feishu-store.js'
 import {
   workspaceSnapshotSchema,
@@ -238,6 +239,7 @@ export class WorkspaceStore {
         ...new SkillStore(this).snapshot(),
         ...this.scheduleSnapshot(),
         logs: this.activity(),
+        ...liveRequests(this),
         humanRequests: new HumanStore(this).list(),
         feishuBinding: new FeishuStore(this).binding(),
       }),
@@ -253,13 +255,7 @@ export class WorkspaceStore {
     return version < 16 ? {} : new ScheduleStore(this).snapshot()
   }
 
-  activity(runId?: string): {
-    runId: string
-    label: string
-    detail?: string
-    occurredAt: string
-    sequence: number
-  }[] {
+  activity(runId?: string): import('./activity-contracts.js').Activity[] {
     const where = runId
       ? "aggregate_id=? AND type='run.activity'"
       : "type='run.activity'"
@@ -274,16 +270,23 @@ export class WorkspaceStore {
       .map((row) => {
         const data = JSON.parse(String(row.data)) as {
           label: string
+          execution?: import('./activity-contracts.js').ExecutionObservation
           detail?: string
         }
 
         return {
           runId: String(row.runId),
           label: data.label,
+          ...(runId && data.execution ? { execution: data.execution } : {}),
           ...(data.detail ? { detail: data.detail } : {}),
           occurredAt: String(row.occurredAt),
           sequence: Number(row.sequence),
         }
       })
   }
+}
+
+const liveRequests = (store: WorkspaceStore) => {
+  const nativeRequests = pendingNative(store)
+  return nativeRequests.length ? { nativeRequests } : {}
 }

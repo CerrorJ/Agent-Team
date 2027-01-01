@@ -14,21 +14,11 @@ import type {
   CliEvent,
   CliRunStats,
 } from './types.js'
-import {
-  CLAUDE_CLARIFICATION_TOOL_NAME,
-  CLAUDE_PRODUCT_SPEC_TOOL_NAME,
-  CLAUDE_DISPATCH_TASK_TOOL_NAME,
-  CLAUDE_REQUEST_APPROVAL_TOOL_NAME,
-  CLAUDE_SCHEDULE_MANAGE_TOOL_NAME,
-  PRODUCT_SPEC_TOOL_NAME,
-  DISPATCH_TASK_TOOL_NAME,
-  REQUEST_APPROVAL_TOOL_NAME,
-  SCHEDULE_MANAGE_TOOL_NAME,
-  claudeAppToolArgs,
-} from './app-tools.js'
+import { appToolNames, claudeAppToolArgs } from './app-tools.js'
 
 // 原始数据结构
 interface ClaudeEvent {
+  isReplay?: unknown
   type?: unknown
   subtype?: unknown
   event?: unknown
@@ -38,6 +28,7 @@ interface ClaudeEvent {
   is_error?: unknown
   result?: unknown
   structured_output?: unknown
+  permission_denials?: unknown
   session_id?: unknown
   duration_ms?: unknown
   num_turns?: unknown
@@ -50,6 +41,7 @@ interface ClaudeEvent {
 
 // 原始数据结构-content中的数据
 interface ClaudeContentBlock {
+  content?: unknown
   type?: unknown
   text?: unknown
   id?: unknown
@@ -200,7 +192,18 @@ const outputArgs = (
 }
 
 export class ClaudeAdapter implements CliAdapter {
-  constructor(private readonly controlledPolicy?: ControlledClaudePolicy) {}
+  private readonly pendingHost = new Set<string>()
+  readonly stopToolConfirmation?: 'completed'
+  constructor(private readonly controlledPolicy?: ControlledClaudePolicy) {
+    if (controlledPolicy?.appTools) this.stopToolConfirmation = 'completed'
+  }
+  private hostTool(name: string) {
+    const policy = this.controlledPolicy
+    // 结构化模式只认结构化结果；工具模式只认本次分配的 MCP 名称。
+    if (policy && !policy.appTools) return
+    const server = policy?.serverName ?? 'agent_team'
+    return appToolNames.find((tool) => name === 'mcp__' + server + '__' + tool)
+  }
   readonly id = 'claude' as const
   readonly command = 'claude'
   readonly displayName = 'Claude Code'
@@ -250,7 +253,13 @@ export class ClaudeAdapter implements CliAdapter {
           ? this.buildResumeArgs('', sessionId, 'stdin', options)
           : this.buildArgs('', 'stdin', options),
       connect: (host) =>
-        new ClaudeConnection(host, (line) => this.parseEvents(line)),
+        new ClaudeConnection(
+          host,
+          (line) => this.parseEvents(line),
+          this.controlledPolicy?.appTools
+            ? this.controlledPolicy.serverName
+            : undefined,
+        ),
     }
   }
 
@@ -358,44 +367,13 @@ export class ClaudeAdapter implements CliAdapter {
             },
           ]
 
-          // 应用层 MCP 工具：Claude 事件里带 mcp__agent_team__ 前缀，归一成统一名后吐 tool_call
-          if (block.name === CLAUDE_CLARIFICATION_TOOL_NAME) {
+          const name = this.hostTool(block.name)
+          if (name && !(this.controlledPolicy && event.parent_tool_use_id)) {
+            if (this.controlledPolicy?.appTools) this.pendingHost.add(block.id)
             events.push({
               type: 'tool_call',
               toolUseId: block.id,
-              toolName: 'request_clarification',
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_PRODUCT_SPEC_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: PRODUCT_SPEC_TOOL_NAME,
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_DISPATCH_TASK_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: DISPATCH_TASK_TOOL_NAME,
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_REQUEST_APPROVAL_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: REQUEST_APPROVAL_TOOL_NAME,
-              input: block.input,
-            })
-          }
-          if (block.name === CLAUDE_SCHEDULE_MANAGE_TOOL_NAME) {
-            events.push({
-              type: 'tool_call',
-              toolUseId: block.id,
-              toolName: SCHEDULE_MANAGE_TOOL_NAME,
+              toolName: name,
               input: block.input,
             })
           }
@@ -406,6 +384,11 @@ export class ClaudeAdapter implements CliAdapter {
       return [...contextEvent, ...toolEvents]
     }
     if (event.type === 'user') {
+      if (
+        this.controlledPolicy?.appTools &&
+        (event.parent_tool_use_id || event.isReplay)
+      )
+        return []
       return messageBlocks(event.message).flatMap((block): CliEvent[] => {
         if (
           block.type !== 'tool_result' ||
@@ -417,7 +400,12 @@ export class ClaudeAdapter implements CliAdapter {
           {
             type: 'tool_end',
             toolUseId: block.tool_use_id,
-            failed: block.is_error === true,
+            failed: this.pendingHost.delete(block.tool_use_id)
+              ? !confirmedResult(
+                  block,
+                  this.controlledPolicy?.appTools?.env.WEFTPILOT_RECEIPT,
+                )
+              : block.is_error === true,
           },
         ]
       })
@@ -451,32 +439,75 @@ export class ClaudeAdapter implements CliAdapter {
         },
       ]
     }
-    if (this.controlledPolicy?.humanRequests) {
-      const structured = parseStructuredHumanOutput(
-        event.structured_output,
-        this.controlledPolicy,
-      )
+    return this.completedResult(event, sessionId)
+  }
 
-      if (structured.type !== 'result') return [structured]
-      const stats = parseStats(event)
-      return [
-        {
-          ...structured,
-          ...(sessionId ? { sessionId } : {}),
-          ...(stats ? { stats } : {}),
-        },
-      ]
-    }
-    if (typeof event.result !== 'string') return []
+  private completedResult(event: ClaudeEvent, sessionId?: string): CliEvent[] {
+    const outcome = this.controlledPolicy?.humanRequests
+      ? parseStructuredHumanOutput(
+          event.structured_output,
+          this.controlledPolicy,
+        )
+      : typeof event.result === 'string'
+        ? { type: 'result' as const, answer: event.result }
+        : undefined
+
+    if (!outcome) return []
+    if (outcome.type !== 'result') return [outcome]
+
+    // CLI 退出成功仍可能拒绝工具。有效业务请求继续由内核处理。
+    const denied =
+      this.controlledPolicy && hasDeniedTool(event.permission_denials)
+
+    const incomplete =
+      outcome.incomplete ??
+      (denied &&
+      !outcome.humanRequest &&
+      !outcome.appRequest &&
+      !outcome.teamDispatch
+        ? 'RUN_TOOL_DENIED'
+        : undefined)
+
     const stats = parseStats(event)
-    //result.usage 记录的是整次执行累计消耗，可能包含多轮输入、输出和缓存读取.写入 totalTokens，不是当前上下文的总数，当前上下文的总数要等 result.modelUsage 出来才清楚
     return [
       {
-        type: 'result',
-        answer: event.result,
+        ...outcome,
+        ...(incomplete ? { incomplete } : {}),
         ...(sessionId ? { sessionId } : {}),
         ...(stats ? { stats } : {}),
       },
     ]
   }
+}
+
+const hasDeniedTool = (denials: unknown): boolean =>
+  Array.isArray(denials) &&
+  denials.some(
+    (denial) =>
+      isRecord(denial) &&
+      typeof denial.tool_name === 'string' &&
+      denial.tool_name !== '' &&
+      // 跳过一个信息问题不等于拒绝执行操作。
+      denial.tool_name !== 'AskUserQuestion',
+  )
+
+// 普通工具也可能省略 is_error，空回显不能作为业务工具成功证据。
+const confirmedResult = (
+  block: ClaudeContentBlock,
+  receipt: string | undefined,
+) => {
+  if (!receipt) return false
+  if (block.is_error !== undefined && block.is_error !== false) return false
+  const content = block.content
+  if (typeof content === 'string') return content.endsWith(receipt)
+  return (
+    Array.isArray(content) &&
+    content.some(
+      (item) =>
+        isRecord(item) &&
+        item.type === 'text' &&
+        typeof item.text === 'string' &&
+        item.text.endsWith(receipt),
+    )
+  )
 }

@@ -480,8 +480,21 @@ test('可写角色默认使用 app-server，只读角色使用 exec', async () =
 })
 
 test('版本判断：低于已核实版本或无法解析时不使用', () => {
-  for (const agent of ['a/0.172.0 (x)', 'a/0.172.1', 'a/0.180.0', 'a/1.0.0'])
+  for (const agent of [
+    'a/0.172.0 (x)',
+    'a/0.172.1',
+    'a/0.180.0',
+    'a/1.0.0',
+    'Codex Desktop/0.172.0 (Mac OS; arm64)',
+  ])
     assert.equal(isSupportedCodex(agent), true, agent)
-  for (const agent of ['a/0.171.9', 'a/0.99.0', 'codex', undefined])
+  for (const agent of [
+    'a/0.171.9',
+    'a/0.99.0',
+    'Codex Desktop/0.171.9',
+    'Codex Desktop/unknown 0.172.0',
+    'codex',
+    undefined,
+  ])
     assert.equal(isSupportedCodex(agent), false, String(agent))
 })

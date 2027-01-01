@@ -1,3 +1,4 @@
+import { liveObservation } from './execution-observations.js'
 import type { CliEvent } from '../cli/types.js'
 import { runSchema } from './business-contracts.js'
 import {
@@ -45,18 +46,27 @@ export const readRunPreview = (
 ): RunPreview | null => {
   const run = store.get('runs', id, runSchema)
   if (run.status !== 'running' || run.processState !== 'active') return null
-  return livePreview(liveCli(store), id)
+  return livePreview(liveCli(store), id, liveObservation(store, id))
 }
 
 /** 还没有回复文字时，只要已有工具步骤也返回，让对话里能看到 CLI 正在做什么。 */
-const livePreview = (live: LiveCli, id: string): RunPreview | null => {
-  const preview = live.drafts.get(id)
+const hasExecution = (extra: ReturnType<typeof liveObservation>) =>
+  Boolean(extra?.execution)
+
+const livePreview = (
+  live: LiveCli,
+  id: string,
+  extra: ReturnType<typeof liveObservation>,
+): RunPreview | null => {
+  const preview = live.drafts.get(id) ?? { text: '', truncated: false }
   const steps = live.steps.get(id) ?? emptySteps()
   const contextUsedTokens = live.context.get(id)
-  if (!preview?.text.trim() && !steps.steps.length) return null
+  if (!preview.text.trim() && !steps.steps.length && !hasExecution(extra))
+    return null
   return {
-    text: preview?.text ?? '',
-    truncated: preview?.truncated ?? false,
+    ...extra,
+    text: preview.text,
+    truncated: preview.truncated,
     steps: steps.steps,
     omittedSteps: steps.omitted,
     ...(contextUsedTokens === undefined ? {} : { contextUsedTokens }),

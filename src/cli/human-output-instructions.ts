@@ -4,7 +4,7 @@ export const humanOutputInstructions = `纬舟人工处理协议：使用 Struct
 需要方案确认时，使用 {"outcome":{"kind":"plan","title":"方案标题","summary":"待确认方案正文"}}。
 需要单次操作批准时，使用 {"outcome":{"kind":"operation","request":{"operation":"操作名称","detail":"具体操作","impact":"影响","rollback":"回滚方式","timeoutSeconds":600}}}。
 提交人工请求后立即结束当前段；不要自答、提前执行待确认操作，或用 kind=result 的普通文本提问代替请求。
-真正完成工作时才使用 {"outcome":{"kind":"result","answer":"完成说明"}}。收到所有者后续决定时继续同一会话，最终结果仍遵循以上结构。`
+真正完成工作时才使用 {"outcome":{"kind":"result","answer":"完成说明"}}。无法完成时使用 {"outcome":{"kind":"incomplete","answer":"未完成的部分和原因"}}，不要声称已验证未运行的检查。收到所有者后续决定时继续同一会话，最终结果仍遵循以上结构。`
 
 /** 仅主理人可用；成员没有这项输出，避免层层转派。 */
 export const teamDispatchInstructions = `

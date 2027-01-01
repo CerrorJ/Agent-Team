@@ -24,7 +24,9 @@ import type { CliExecutionPort } from '../src/kernel/run-execution.js'
 import type { SkillFetch } from '../src/kernel/skill-download.js'
 
 const fakeCli: CliExecutionPort = async (options) => {
-  assert.match(options.prompt, /本次角色的固定技能清单/)
+  assert.match(options.prompt, /包摘要 [a-f0-9]{64}，清单路径 .*manifest.json/)
+  assert.match(options.prompt, /核对包摘要时比较清单的 digest 字段/)
+  assert.match(options.prompt, /资源文件的校验值见 files\[\]\.sha256/)
   writeFileSync(join(options.cwd, 'result.txt'), 'actual fixture delivery\n')
   return { answer: 'finished', sessionId: 'fixture' }
 }
