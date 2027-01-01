@@ -14,6 +14,7 @@
     "probe:cli": "tsx src/probe-cli.ts",
     "probe:tool": "tsx src/probe-app-tool.ts",
     "test": "tsc -p tsconfig.test.json && node --import tsx --test \"tests/*.test.ts\"",
+    "test:ci": "tsc -p tsconfig.test.json && node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/ci-test-annotations.mjs --test-reporter-destination=stdout \"tests/*.test.ts\"",
     "lint": "eslint . && node scripts/check-kernel-lines.mjs",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
