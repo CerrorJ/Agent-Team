@@ -1,5 +1,6 @@
 import type { Observation } from '../cli/interactive.js'
 import type { CliEvent } from '../cli/types.js'
+import { runWorkspaceMode } from './run-workspace.js'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { projectSchema, runSchema, type Run } from './business-contracts.js'
@@ -159,7 +160,7 @@ export const endObservation = (store: WorkspaceStore, id: string) => {
 
 // 只比较约定文件是否存在，既不复制设置也不读取内容。
 const missingFiles = (store: WorkspaceStore, run: Run) => {
-  if (run.workspaceMode !== 'isolated') return []
+  if (runWorkspaceMode(run) !== 'isolated') return []
   const project = store.get('projects', run.projectId, projectSchema)
 
   const files = [

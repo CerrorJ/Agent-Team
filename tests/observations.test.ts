@@ -1,3 +1,5 @@
+import { writeFile, appendFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
@@ -292,6 +294,13 @@ test('仅实时预览可见差异与计划，历史只留本段执行条件和�
   ])
 
   try {
+    const repository = join(fixture.directory, 'repository')
+    await appendFile(
+      join(repository, '.git', 'info', 'exclude'),
+      '\nCLAUDE.md\n',
+    )
+    await writeFile(join(repository, 'CLAUDE.md'), 'private local instructions')
+
     const id = await fixture.start(
       await fixture.openTask(await fixture.saveRole()),
     )
@@ -306,6 +315,7 @@ test('仅实时预览可见差异与计划，历史只留本段执行条件和�
 
     assert.equal(live.status, 'completed')
     const preview = runPreviewSchema.parse(live.result)!
+    assert.deepEqual(preview.execution?.missingFiles, ['CLAUDE.md'])
     assert.equal(preview.execution?.model, 'reported-model')
     assert.equal(preview.diff?.length, 12000)
     assert.equal(preview.plan?.[0], 'private plan')
@@ -319,13 +329,17 @@ test('仅实时预览可见差异与计划，历史只留本段执行条件和�
     })
 
     assert.equal(history.status, 'completed')
-    assert.doesNotMatch(JSON.stringify(history), /private plan|private diff/)
+    assert.doesNotMatch(
+      JSON.stringify(history),
+      /private plan|private diff|private local instructions/,
+    )
 
     const summary = activitySchema
       .array()
       .parse(history.result)
       .find((e) => e.execution)?.execution
 
+    assert.deepEqual(summary?.missingFiles, ['CLAUDE.md'])
     assert.equal(summary?.mode, 'app-server')
     assert.ok(
       summary?.totalMs !== undefined &&

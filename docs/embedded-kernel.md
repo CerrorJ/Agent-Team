@@ -79,7 +79,7 @@ claude-host-tools 由新任务 engine.claudeTools 显式启用，独立于 nativ
 
 schedule-query 仅在已有 schedule_manage 权限且加载内核 MCP 时提供。schedule_query 支持 list 和 logs，通过单段私有管道向内核读取本项目摘要。每段最多 40 次，结果最多 16000 字符。停止、断连收尾或执行结束关闭管道。查询不可用时可走原 schedule_manage。所有写操作、审批、派活保留原有执行段边界。未开放任意后台进程或跨任务复用。
 
-## 0.34.0 原生提问、技能和执行观测
+## 0.34.1 原生提问、技能和执行观测
 
 协议 1、数据版本 24。仅在已启用原生询问的桌面执行中，当前 Codex 轮次的 item/tool/requestUserInput 和 Claude 的 AskUserQuestion 可生成带 questions 的临时请求。run.native.resolve 用 answer 提交按题排序的二维字符串数组，或用 skip 跳过。内核校验选项、请求类型、执行段、时效和幂等键。回答不授予操作权限，不产生业务审批决定。明示密文的问题不展示。请求最长保留两分钟，断开后不重放。事件只记摘要，CLI 本身可能保留答复。Antigravity 继续使用已有权限交互和业务澄清。
 
