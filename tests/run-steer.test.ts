@@ -330,3 +330,51 @@ test('内核异常退出后：没写出的消息留给下次，写出过的标�
     ['deferred', 'uncertain', 'delivered'],
   )
 })
+
+test('换 CLI 时，执行中已送达的插话归入历史，不当成本轮要求', async () => {
+  const f = await steerFixture([finishAfterSteer, answering('接手完成')])
+  try {
+    const runId = await f.start()
+    await f.working()
+    await f.steer(runId, '请先看测试')
+    await waitForRun(f.kernel, runId)
+    assert.deepEqual(await f.states(), ['delivered'])
+
+    await f.command({
+      type: 'task.updateRunInput',
+      taskId: (await f.task()).id,
+      expectedVersion: (await f.task()).version,
+      cli: 'agy',
+      supplement: { id: randomUUID(), text: '改由你接手' },
+    })
+    const next = await waitForRun(f.kernel, await f.start())
+    assert.equal(next.roleSnapshot.cli, 'agy')
+
+    const [history, request] = f.prompts[1]!.split('历史结束。本轮用户要求：')
+    assert.match(history!, /请先看测试/)
+    assert.match(request!.split('\n', 1)[0]!, /^改由你接手$/)
+  } finally {
+    await f.cleanup()
+  }
+})
+
+test('只读角色不能换到无法保证只读的 agy', async () => {
+  const f = await steerFixture([answering('完成')], 'read-only')
+  try {
+    await waitForRun(f.kernel, await f.start())
+    const before = await f.task()
+    await assert.rejects(
+      f.command({
+        type: 'task.updateRunInput',
+        taskId: before.id,
+        expectedVersion: before.version,
+        cli: 'agy',
+        supplement: { id: randomUUID(), text: '换引擎' },
+      }),
+      /CAPABILITY_UNSUPPORTED/,
+    )
+    assert.deepEqual(await f.task(), before)
+  } finally {
+    await f.cleanup()
+  }
+})

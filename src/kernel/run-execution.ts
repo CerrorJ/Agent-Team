@@ -53,8 +53,7 @@ export const executeQueuedRun = async (
     let run = store.get('runs', runId, runSchema)
 
     handoff = prepareHandoff(store, run, input.dataDirectory)
-    const access = runAccess(store, run, input.dataDirectory, handoff)
-    const runtime = await executionModel(run, input.credentials, access)
+    const runtime = await prepareRuntime(input, run, handoff)
 
     run = prepareExecutionDirectory({
       store,
@@ -67,15 +66,9 @@ export const executeQueuedRun = async (
     controller.signal.throwIfAborted()
     const segmentId = markRunning(store, run)
 
-    const options = {
-      ...input,
-      run,
-      segmentId,
-      runtime,
-      handoff: handoff?.prompt,
-    }
-
-    const result = await execute(buildRunCliOptions(options))
+    const prompt = handoff?.prompt
+    const segment = { ...input, run, segmentId, runtime, handoff: prompt }
+    const result = await execute(buildRunCliOptions(segment))
 
     await closeLiveInput(store, runId)
     backendLimits.clear(run.roleSnapshot)
@@ -198,6 +191,21 @@ const assertReadOnlyConfig = (run: Run) => {
   )
     throw new Error('CAPABILITY_UNSUPPORTED')
 }
+
+const prepareRuntime = (
+  input: {
+    store: WorkspaceStore
+    dataDirectory: string
+    credentials?: CredentialResolver
+  },
+  run: Run,
+  handoff: ReturnType<typeof prepareHandoff>,
+) =>
+  executionModel(
+    run,
+    input.credentials,
+    runAccess(input.store, run, input.dataDirectory, handoff),
+  )
 
 const runAccess = (
   store: WorkspaceStore,

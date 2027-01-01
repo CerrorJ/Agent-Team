@@ -8,6 +8,7 @@ import { prepareRunReconcile } from './run-reconcile.js'
 import { archiveTask } from './task-archive.js'
 import { prepareIntegration, renameTask } from './task-integration.js'
 import { updateTaskRunInput } from './task-run-input.js'
+import type { TaskUpdateRunInput } from './task-run-input-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
 const recordTypes = [
@@ -45,14 +46,8 @@ export const prepareRecordCommand = (input: {
       return () => archiveTask(store, command)
     case 'task.rename':
       return () => renameTask(store, command)
-    case 'task.updateRunInput': {
-      const attachments = resolveAttachments(
-        dataDirectory,
-        command.supplement?.attachmentIds,
-      )
-
-      return () => updateTaskRunInput(store, command, attachments)
-    }
+    case 'task.updateRunInput':
+      return prepareRunInput(store, command, dataDirectory)
     case 'task.compact':
       return () => requestCompaction(store, command)
     case 'delivery.merge':
@@ -65,4 +60,18 @@ export const prepareRecordCommand = (input: {
     case 'project.confirmDirectory':
       return prepareProjectDirectory({ store, command })
   }
+}
+
+/** 附件在事务外核对，事务内只写入任务。 */
+const prepareRunInput = (
+  store: WorkspaceStore,
+  command: TaskUpdateRunInput,
+  dataDirectory: string,
+): (() => { id: string }) => {
+  const attachments = resolveAttachments(
+    dataDirectory,
+    command.supplement?.attachmentIds,
+  )
+
+  return () => updateTaskRunInput(store, command, attachments)
 }

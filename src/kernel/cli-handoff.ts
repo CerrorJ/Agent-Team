@@ -16,6 +16,7 @@ import {
 import { HumanStore } from './human-store.js'
 import { assertNotCompacting } from './execution-eligibility.js'
 import { resumableRun } from './conversation-resume.js'
+import { supplementMessage, unsentSupplements } from './supplement-delivery.js'
 import type { WorkspaceStore } from './workspace-store.js'
 
 /** 交接必须跟随一条新消息。旧进程、待决卡片以及团队成员都不能被静默接管。 */
@@ -69,7 +70,13 @@ const history = (store: WorkspaceStore, run: Run) => {
     .map((item) => {
       const delivery = deliveries.get(item.id)
 
-      const messages = (item.supplementSnapshot ?? []).filter(
+      // 执行中送达的插话不在该次执行的输入快照里，按送达记录归到当时的执行。
+      const live = (run.supplementSnapshot ?? []).filter(
+        ({ delivery }) =>
+          delivery?.state === 'delivered' && delivery.runId === item.id,
+      )
+
+      const messages = [...(item.supplementSnapshot ?? []), ...live].filter(
         (m) => !seen.has(m.id),
       )
 
@@ -98,7 +105,7 @@ export const prepareHandoff = (
   run: Run,
   root: string,
 ) => {
-  if (run.continuation || run.resume?.sessionId || !run.retryOfRunId) return
+  if (!run.retryOfRunId) return
 
   const prior = store
     .list('runs', runSchema)
@@ -108,6 +115,17 @@ export const prepareHandoff = (
     return
   const log = history(store, run)
   const extra = log.length > recentLimit ? stageHistory(root, log) : undefined
+  // 原生续接仍可能引用上一段已回收的历史文件，重新提供路径即可。
+  if (run.continuation || run.resume?.sessionId)
+    return extra
+      ? {
+          extra,
+          prompt:
+            '续接时请使用本段只读历史文件，替代此前的临时路径：' +
+            extra.file +
+            '\n',
+        }
+      : undefined
   const message = latestMessage(run, prior)
   return {
     extra,
@@ -140,14 +158,13 @@ const stageHistory = (root: string, log: string) => {
 
 const latestMessage = (run: Run, prior: Run[]) => {
   const last = prior.at(-1)
-  const known = new Set(last?.supplementSnapshot?.map((note) => note.id))
-
-  const message = run.supplementSnapshot
-    ?.filter((note) => !known.has(note.id))
-    .map((note) => note.text)
+  return (
+    last
+      ? unsentSupplements(run.supplementSnapshot, last)
+      : (run.supplementSnapshot ?? [])
+  )
+    .map(supplementMessage)
     .join('\n')
-
-  return message
 }
 
 /** 取得独占数据目录后清理上次非正常退出留下的临时记录，只处理内核生成的文件名。 */

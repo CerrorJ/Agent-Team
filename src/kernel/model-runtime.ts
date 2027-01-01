@@ -15,10 +15,7 @@ import {
 export const executionModel = async (
   run: Run,
   credentials?: CredentialResolver,
-  attachments: { directories: string[]; images: string[] } = {
-    directories: [],
-    images: [],
-  },
+  attachments?: { directories: string[]; images: string[] },
 ): Promise<{
   adapter: CliAdapter
   env: Record<string, string>
@@ -27,7 +24,7 @@ export const executionModel = async (
   const role = run.roleSnapshot
   const profile = role.modelProfileSnapshot
   const custom = await resolveProvider({ profile, cli: role.cli, credentials })
-  const policy = { ...runToolPolicy(run), attachments }
+  const policy = withAttachments(runToolPolicy(run), attachments)
 
   if (role.cli === 'agy') {
     assertEnginePermission(role, role.cli)
@@ -61,6 +58,11 @@ export const executionModel = async (
     },
   }
 }
+
+const withAttachments = (
+  policy: ReturnType<typeof runToolPolicy>,
+  attachments: { directories: string[]; images: string[] } | undefined,
+) => (attachments ? { ...policy, attachments } : policy)
 
 /** 本次对话选择的推理强度优先于模型配置；都未指定时由 CLI 决定。 */
 const effortEnvironment = (run: Run): Record<string, string> => {

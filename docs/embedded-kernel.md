@@ -55,7 +55,7 @@ Codex/Claude 执行、隔离 worktree、停止/重试、交付/验收、对象�
 
 0.30.0 新增 `agy-acp` 能力。可写角色、内置执行者和对话引擎可选择 `cli: 'agy'`，使用本机 Google Antigravity CLI。协议仍为 1，数据版本升至 21，扩展 CLI 标识的读取门禁，保留原有业务表。升级前请备份，旧内核不能打开新版本数据库。诊断工具列表增加 `agy`，`kernel.cliCheck` 仅接受其版本检查，其他检查返回不可用。详见[双向执行与运行中插话](interactive-execution.md)。
 
-## 0.29.0 原对话换 CLI
+## 0.31.1 原对话换 CLI
 
 在 task.updateRunInput 中随 supplement 传 cli，可选 model。只允许上次执行已确认结束的顶层对话。新的 Run 沿用原工作目录，原生会话不跨 CLI 复用，旧审批和旧附件不转交。原始目标、用户补充、近期回复、澄清和退回意见来自同一任务。较长的可见记录通过本次临时只读文件按需查阅。飞书同话题可用 /claude 或 /codex 加新要求切换。
 

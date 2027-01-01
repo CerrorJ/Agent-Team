@@ -38,6 +38,7 @@ pnpm dev（tsx watch）/ pnpm start / pnpm build
 - 本机测试全过、CI 却报 “Unable to deserialize cloned data”，整个测试文件失败 → `node --test` 用子进程的标准输出传结果，被测代码的 `console.log` 混在其中，机器繁忙时解析出错 → 测试里用 `mock.method(console, 'log', …)` 屏蔽，可加 CPU 压力重复跑来重现
 - 给 Codex 设置 `OPENAI_BASE_URL`、`OPENAI_API_KEY` 不生效 → Codex 不读这两个变量 → 用 `-c model_providers.…` 定义服务，密钥用 `env_key` 指定变量名；续接时要明确传 `modelProvider`，否则 app-server 会沿用旧会话的服务而不报错
 - Codex 的 MCP 工具读不到传给 Codex 的环境变量 → 启动 MCP 时只保留少数系统变量 → 在 MCP 配置的 `env_vars` 里列出变量名
+- 本机测试全过、Windows CI 上文件内容断言失败（`\r\n` 对 `\n`） → Git for Windows 默认开启 `core.autocrlf`，检出时改写换行 → 临时仓库在 `.git/info/attributes` 写 `* -text`；本机用 `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=true pnpm test` 重现，这种注入会盖过仓库级配置，所以写 `core.autocrlf=false` 验证不了
 
 <!-- OPENWIKI:START -->
 
