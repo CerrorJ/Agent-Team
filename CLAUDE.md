@@ -32,6 +32,7 @@ pnpm dev（tsx watch）/ pnpm start / pnpm build
 - 跨副本分批粘贴一批 .ts 文件后 `tsc --noEmit` 报一堆 TS2554/TS2305 → 各批粘贴的版本不对齐（新签名函数配了旧调用方），还有文件粘成了另一文件的副本（codex-adapter 与 mcp/app-tools-server 内容一模一样）→ 每批粘完立即 `pnpm exec tsc --noEmit`；报 TS2305/TS2554 先怀疑文件张冠李戴，`git diff` 核对文件内容，误粘文件从源副本整份重粘，别手工拼
 - 产品方案报"尚未完整写入工作区，不能展示"且 Tickets 指向单个 answer.md → 工具 schema 写的是"Tickets Markdown 文件路径"，校验却要求目录，提示与校验口径不一致；MCP 拒绝后 runner 还把被拒调用直接丢弃，应用层误报"没有调用工具" → 提示、schema、校验三处口径保持一致；被拒的应用层调用放进 `rejectedToolCalls`，重试与报错都带上真实原因
 - 角色模型配置同时注入 ANTHROPIC_* 与 OPENAI_* 导致 /codex 协议错误 → 角色配置未按引擎区分，Claude 的 Anthropic 兼容端点（如 /api/anthropic）被写入 OPENAI_BASE_URL → 配置按 (botId, cliId) 独立持久化，Claude 仅注入 ANTHROPIC__，Codex 仅注入 OPENAI__，Runner 依据 adapter.id 选择模型变量
+- 本机测试全过、Windows CI 上文件内容断言失败（`\r\n` 对 `\n`） → Git for Windows 默认开启 `core.autocrlf`，检出时改写换行 → 临时仓库在 `.git/info/attributes` 写 `* -text`；本机用 `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=true pnpm test` 重现，这种注入会盖过仓库级配置，所以写 `core.autocrlf=false` 验证不了
 
 <!-- OPENWIKI:START -->
 

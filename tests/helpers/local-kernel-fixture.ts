@@ -1,5 +1,5 @@
 ﻿import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { ownedTempDirectory } from './owned-temp-directory.js'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -101,12 +101,23 @@ export const localKernelFixture = async (
   }
 }
 
+/**
+ * Git for Windows 默认开启 core.autocrlf，检出时会把 \n 换成 \r\n，断言文件内容就会失败。
+ * 属性优先于任何一级的 autocrlf 配置，且由仓库的全部 worktree 共用，也不会成为项目文件。
+ */
+const keepLineEndings = (repositoryPath: string): void => {
+  const info = join(repositoryPath, '.git', 'info')
+  mkdirSync(info, { recursive: true })
+  writeFileSync(join(info, 'attributes'), '* -text\n')
+}
+
 const initializeRepository = (repositoryPath: string): void => {
   mkdirSync(repositoryPath)
   execFileSync('git', ['init', '-b', 'main'], {
     cwd: repositoryPath,
     stdio: 'ignore',
   })
+  keepLineEndings(repositoryPath)
   execFileSync(
     'git',
     [
