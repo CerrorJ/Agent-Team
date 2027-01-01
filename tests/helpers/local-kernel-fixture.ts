@@ -111,25 +111,15 @@ const keepLineEndings = (repositoryPath: string): void => {
   writeFileSync(join(info, 'attributes'), '* -text\n')
 }
 
+/** 合并会产生提交；macOS 能从系统账号推断身份，Windows 运行机不能，必须写进仓库配置。 */
 const initializeRepository = (repositoryPath: string): void => {
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: repositoryPath, stdio: 'ignore' })
+
   mkdirSync(repositoryPath)
-  execFileSync('git', ['init', '-b', 'main'], {
-    cwd: repositoryPath,
-    stdio: 'ignore',
-  })
+  git('init', '-b', 'main')
   keepLineEndings(repositoryPath)
-  execFileSync(
-    'git',
-    [
-      '-c',
-      'user.name=WeftPilot Test',
-      '-c',
-      'user.email=test@weftpilot.invalid',
-      'commit',
-      '--allow-empty',
-      '-m',
-      'baseline',
-    ],
-    { cwd: repositoryPath, stdio: 'ignore' },
-  )
+  git('config', 'user.name', 'WeftPilot Test')
+  git('config', 'user.email', 'test@weftpilot.invalid')
+  git('commit', '--allow-empty', '-m', 'baseline')
 }

@@ -21,6 +21,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
-      - run: pnpm test
+      - run: pnpm test:ci
       - run: pnpm build
       - run: pnpm build:kernel
