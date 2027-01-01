@@ -27,8 +27,7 @@ interface SentMessage {
 const textInput = (text: string) => [{ type: 'text', text }]
 
 /**
- * 审批策略是 never 且不用沙箱，正常不会收到审批请求。仍然收到时一律不同意，
- * 与 exec 一致；不答复会让 turn 永远等待。
+ * 默认拒绝未接管的请求。只有本段启用且身份匹配的命令和提问进入交互通道。
  */
 const serverReplies: Record<string, Fields> = {
   'item/commandExecution/requestApproval': { decision: 'decline' },
@@ -61,19 +60,26 @@ export class CodexConnection implements InteractiveConnection {
     this.rpc = new JsonRpcClient({
       write: (line) => host.write(line),
       notified: (method, params) => this.notified(method, params),
-      requested: (method, params, id) => {
-        if (
-          method === 'item/commandExecution/requestApproval' &&
-          this.host.approve &&
-          this.turnId &&
-          params.threadId === this.threadId &&
-          params.turnId === this.turnId &&
-          !this.ended
-        )
-          return this.permissions.codex(id, params)
-        return serverReplies[method]
-      },
+      requested: (method, params, id) => this.serverRequest(method, params, id),
     })
+  }
+
+  private serverRequest(method: string, params: Fields, id: string | number) {
+    const active =
+      this.turnId &&
+      params.threadId === this.threadId &&
+      params.turnId === this.turnId &&
+      !this.ended
+
+    if (method === 'item/tool/requestUserInput')
+      return active ? this.permissions.codexInput(id, params) : { answers: {} }
+    if (
+      method === 'item/commandExecution/requestApproval' &&
+      this.host.approve &&
+      active
+    )
+      return this.permissions.codex(id, params)
+    return serverReplies[method]
   }
 
   async open(request: OpenRequest): Promise<void> {

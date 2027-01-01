@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Socket } from 'node:net'
 import { mkdtempSync, rmdirSync } from 'node:fs'
 import { once } from 'node:events'
+import { recordToolLoad } from './execution-observations.js'
 import { SCHEDULE_TOOL } from '../domain/run-tools.js'
 import { runSchema, type Run } from './business-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -22,8 +23,7 @@ const read = (context: Context, text: string) => {
     signal.aborted ||
     active.status !== 'running' ||
     active.processState !== 'active' ||
-    active.projectId !== run.projectId ||
-    !active.appTools?.includes(SCHEDULE_TOOL)
+    active.projectId !== run.projectId
   )
     return
 
@@ -34,6 +34,16 @@ const read = (context: Context, text: string) => {
     .get(run.id)
 
   if (segment?.id !== segmentId) return
+  return handle(context, text, active)
+}
+
+const handle = ({ store, run }: Context, text: string, active: Run) => {
+  const timing = /^ready (\d{1,7})\n$/.exec(text)
+  if (timing) {
+    recordToolLoad(store, run.id, Number(timing[1]))
+    return 'ok'
+  }
+  if (!active.appTools?.includes(SCHEDULE_TOOL)) return
   const query = querySchema.parse(JSON.parse(text))
   const result = scheduleQueryText(store, active, query)
   return result.length > 16000
@@ -79,16 +89,21 @@ export const openScheduleQuery = async (context: Context) => {
   const key = randomUUID()
   const clients = new Set<Socket>()
   let remaining = 40
+  let timingPending = true
   let closed = false
 
   const server = createServer((socket) => {
     clients.add(socket)
     socket.once('close', () => clients.delete(socket))
-    serve(socket, (text) =>
-      !closed && text.startsWith(key + ' ') && remaining-- > 0
-        ? read(context, text.slice(key.length + 1))
-        : undefined,
-    )
+    serve(socket, (text) => {
+      if (closed || !text.startsWith(key + ' ')) return
+      const body = text.slice(key.length + 1)
+      if (body.startsWith('ready ')) {
+        if (!timingPending) return
+        timingPending = false
+      } else if (remaining-- <= 0) return
+      return read(context, body)
+    })
   })
 
   server.maxConnections = 4

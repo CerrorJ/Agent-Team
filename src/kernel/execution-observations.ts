@@ -1,6 +1,8 @@
 import type { Observation } from '../cli/interactive.js'
 import type { CliEvent } from '../cli/types.js'
-import { runSchema, type Run } from './business-contracts.js'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { projectSchema, runSchema, type Run } from './business-contracts.js'
 import type { ExecutionObservation } from './activity-contracts.js'
 import type { RunPreview } from './live-cli-contracts.js'
 import type { WorkspaceStore } from './workspace-store.js'
@@ -35,10 +37,11 @@ class Segment {
     return Math.round(performance.now() - this.started)
   }
   spawn() {
-    const { mode, resumed, fallback } = this.execution
+    const { mode, resumed, fallback, missingFiles } = this.execution
     this.execution = {
       mode,
       resumed,
+      ...(missingFiles ? { missingFiles } : {}),
       ...(fallback ? { fallback } : {}),
       spawnMs: this.elapsed(),
     }
@@ -127,6 +130,8 @@ export const startObservation = (
   const map = sessions.get(store) ?? new Map<string, Segment>()
   sessions.set(store, map)
   const segment = new Segment(run, resumed)
+  const missing = missingFiles(store, run)
+  if (missing.length) segment.execution.missingFiles = missing
   map.set(run.id, segment)
   return segment
 }
@@ -150,4 +155,34 @@ export const endObservation = (store: WorkspaceStore, id: string) => {
   } catch {
     /* 不以观测故障覆盖原执行结果。 */
   }
+}
+
+// 只比较约定文件是否存在，既不复制设置也不读取内容。
+const missingFiles = (store: WorkspaceStore, run: Run) => {
+  if (run.workspaceMode !== 'isolated') return []
+  const project = store.get('projects', run.projectId, projectSchema)
+
+  const files = [
+    'AGENTS.md',
+    'CLAUDE.md',
+    'GEMINI.md',
+    '.claude/settings.local.json',
+    '.codex/config.toml',
+  ]
+
+  return files.filter(
+    (file) =>
+      existsSync(join(project.repositoryPath, file)) &&
+      !existsSync(join(run.workDirectory, file)),
+  )
+}
+
+export const recordToolLoad = (
+  store: WorkspaceStore,
+  id: string,
+  ms: number,
+) => {
+  const segment = sessions.get(store)?.get(id)
+  if (segment && Number.isSafeInteger(ms) && ms >= 0 && ms <= 1800000)
+    segment.execution.toolLoadMs ??= ms
 }

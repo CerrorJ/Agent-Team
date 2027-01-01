@@ -9,6 +9,11 @@ test('旧Run和空要求保持原提示；新要求只读取执行快照，角�
     const original = `职责：${run.roleSnapshot.responsibility}\n任务：${run.goalSnapshot}\n验收条件：${run.acceptanceSnapshot}\n此前退回意见：无`
     assert.equal(executionPrompt(run), original)
 
+    assert.match(
+      executionPrompt({ ...run, acceptanceSnapshot: run.goalSnapshot }),
+      /验收条件：同任务目标/,
+    )
+
     const empty = {
       ...run,
       roleSnapshot: {

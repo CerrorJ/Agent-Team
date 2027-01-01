@@ -21,6 +21,20 @@ test('原生请求与业务审批隔离，决定仅在提交后回送一次，�
         await approve({ tool, detail: 'private command' }, options.signal!),
       )
 
+    const answers = await options.askQuestions!(
+      [
+        {
+          header: '',
+          question: 'private question',
+          options: [{ label: 'choice', description: '' }],
+          free: false,
+          multiple: false,
+        },
+      ],
+      options.signal!,
+    )
+
+    assert.deepEqual(answers, [['choice']])
     await Promise.all([decide('read'), decide('write')])
     return { answer: 'done' }
   })
@@ -58,7 +72,36 @@ test('原生请求与业务审批隔离，决定仅在提交后回送一次，�
       i++
     )
       await delay(15)
+    const question = (await fixture.snapshot()).nativeRequests![0]!
+    assert.equal(question.questions?.length, 1)
+
+    const cmd = {
+      type: 'run.native.resolve',
+      runId,
+      requestId: question.id,
+    } as const
+
+    await assert.rejects(
+      fixture.command({ ...cmd, decision: 'allow-once' }),
+      /VALIDATION_FAILED/,
+    )
+    await assert.rejects(
+      fixture.command({ ...cmd, decision: 'answer', answers: [['wrong']] }),
+      /VALIDATION_FAILED/,
+    )
+    await fixture.command({ ...cmd, decision: 'answer', answers: [['choice']] })
+    await assert.rejects(
+      fixture.command({ ...cmd, decision: 'skip' }),
+      /STALE_RUN/,
+    )
+    for (
+      let i = 0;
+      i < 100 && (await fixture.snapshot()).nativeRequests?.length !== 2;
+      i++
+    )
+      await delay(10)
     const snapshot = await fixture.snapshot()
+    assert.doesNotMatch(JSON.stringify(snapshot), /private question/)
     assert.equal(snapshot.runs[0]?.status, 'running')
     assert.equal(snapshot.humanRequests.length, 0)
     assert.equal(snapshot.nativeRequests?.length, 2)
@@ -75,6 +118,10 @@ test('原生请求与业务审批隔离，决定仅在提交后回送一次，�
     await assert.rejects(
       fixture.command({ ...request, runId: randomUUID() }),
       /STALE_RUN/,
+    )
+    await assert.rejects(
+      fixture.command({ ...request, decision: 'answer', answers: [['yes']] }),
+      /VALIDATION_FAILED/,
     )
     await fixture.command(request, key)
     await fixture.command(request, key)
@@ -145,4 +192,55 @@ test('需要原生权限确认时不允许退回一次性执行', async () => {
     }),
     /CAPABILITY_UNSUPPORTED/,
   )
+})
+
+test('提问不能触发授权，密文、重复问题和撤回的请求均不回填', async () => {
+  let calls = 0
+
+  const port = new NativePermissions({
+    write: () => {},
+    emit: () => {},
+    finished: () => {},
+    drain: () => {},
+    signal: new AbortController().signal,
+    approve: async () => {
+      throw new Error('not a permission')
+    },
+    askQuestions: async (questions) => {
+      calls++
+      return questions.map((q) => (q.multiple ? ['a', 'b'] : ['a']))
+    },
+  })
+
+  const q = {
+    id: 'area',
+    question: 'where?',
+    options: [{ label: 'a' }, { label: 'b' }],
+  }
+
+  assert.deepEqual(await port.codexInput(1, { questions: [q] }), {
+    answers: { area: { answers: ['a'] } },
+  })
+  assert.deepEqual(
+    await port.codexInput(2, { questions: [{ ...q, isSecret: true }] }),
+    { answers: {} },
+  )
+  assert.deepEqual(await port.codexInput(3, { questions: [q, q] }), {
+    answers: {},
+  })
+  const pending = port.codexInput(4, { questions: [q] })
+  port.cancel(4)
+  assert.deepEqual(await pending, { answers: {} })
+  const questions = [{ ...q, multiSelect: true }]
+
+  const result = await port.claude('5', {
+    tool_name: 'AskUserQuestion',
+    input: { questions, answers: {}, command: 'unsafe' },
+  })
+
+  assert.deepEqual(result.response.response, {
+    behavior: 'allow',
+    updatedInput: { questions, answers: { 'where?': 'a, b' } },
+  })
+  assert.equal(calls, 3)
 })

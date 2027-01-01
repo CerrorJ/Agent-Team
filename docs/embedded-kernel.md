@@ -78,3 +78,11 @@ workspace.mergePreview 返回完整合并差异及目标 head、结果 tree。�
 claude-host-tools 由新任务 engine.claudeTools 显式启用，独立于 nativeApproval，仅可写 Claude 使用。每段分配专用 MCP 名称及回执，普通回复直接返回。业务请求需对应的工具调用与成功回执，按原有进程结束和领域校验发布。旧任务、只读角色仍使用结构化结果。
 
 schedule-query 仅在已有 schedule_manage 权限且加载内核 MCP 时提供。schedule_query 支持 list 和 logs，通过单段私有管道向内核读取本项目摘要。每段最多 40 次，结果最多 16000 字符。停止、断连收尾或执行结束关闭管道。查询不可用时可走原 schedule_manage。所有写操作、审批、派活保留原有执行段边界。未开放任意后台进程或跨任务复用。
+
+## 0.34.0 原生提问、技能和执行观测
+
+协议 1、数据版本 24。仅在已启用原生询问的桌面执行中，当前 Codex 轮次的 item/tool/requestUserInput 和 Claude 的 AskUserQuestion 可生成带 questions 的临时请求。run.native.resolve 用 answer 提交按题排序的二维字符串数组，或用 skip 跳过。内核校验选项、请求类型、执行段、时效和幂等键。回答不授予操作权限，不产生业务审批决定。明示密文的问题不展示。请求最长保留两分钟，断开后不重放。事件只记摘要，CLI 本身可能保留答复。Antigravity 继续使用已有权限交互和业务澄清。
+
+宿主 MCP 进程可通过本段私有通道回报一次 toolLoadMs，从子进程启动计到注册并连接传输层。该值不计入调度查询次数，不含第三方工具，也不能与累计节点相加。无数据时省略。隔离工作树缺少约定文件时，missingFiles 只列固定相对文件名。用户技能版本来自元数据的可选声明，角色技能仍以固定摘要校验。
+
+后台进程和复用只作隔离验证。前台限制、单段时限、停止与恢复策略不变。macOS 同组作业退出测试不能证明脱离进程组的作业或 Windows 进程树安全。

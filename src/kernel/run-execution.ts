@@ -219,16 +219,19 @@ const executeSegment = async (
   const env = runtime.queryEnv
   const signal = controller.signal
 
-  const query =
-    env && run.appTools?.includes('schedule_manage')
-      ? await openScheduleQuery({ run, store, segmentId, signal }).catch(
-          () => undefined,
-        )
-      : undefined
+  const query = env
+    ? await openScheduleQuery({ run, store, segmentId, signal }).catch(
+        () => undefined,
+      )
+    : undefined
 
   try {
     signal.throwIfAborted()
-    if (query && env) env.WEFTPILOT_QUERY = query.endpoint
+    if (query && env) {
+      env.WEFTPILOT_TOOL_TIMING = query.endpoint
+      if (run.appTools?.includes('schedule_manage'))
+        env.WEFTPILOT_QUERY = query.endpoint
+    }
     return await execute(buildRunCliOptions(input))
   } finally {
     query?.close()

@@ -66,6 +66,7 @@ test('Claude 工具模式真实 MCP 在同一执行段查询，不能越权写�
 
   const fixture = await appToolFixture([
     async (options) => {
+      options.onProcessStart?.(process.pid)
       const adapter = options.adapter
       const args = adapter.buildArgs('', 'stdin')
       assert.equal(adapter.stopToolConfirmation, 'completed')
@@ -204,6 +205,22 @@ test('Claude 工具模式真实 MCP 在同一执行段查询，不能越权写�
     const run = await fixture.settled(await fixture.start(task))
     assert.equal(run.status, 'succeeded')
     assert.ok(observed)
+
+    const history = await fixture.kernel.dispatch({
+      protocolVersion: 1,
+      id: run.id,
+      requestId: randomUUID(),
+      method: 'workspace.activity',
+    })
+
+    assert.equal(history.status, 'completed')
+
+    const duration = activitySchema
+      .array()
+      .parse(history.result)
+      .find((e) => e.execution)?.execution?.toolLoadMs
+
+    assert.ok(duration !== undefined && duration > 0)
     assert.equal(fixture.calls.length, 1)
     await assert.rejects(querySchedule(endpoint, { action: 'list' }))
     assert.equal((await fixture.snapshot()).schedules.length, 0)

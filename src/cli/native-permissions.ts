@@ -1,3 +1,8 @@
+import {
+  claudeForm,
+  codexForm,
+  type NativeQuestions,
+} from './native-questions.js'
 import type { ConnectionHost } from './interactive.js'
 import { isRecord } from './json-rpc-client.js'
 
@@ -13,25 +18,66 @@ export class NativePermissions {
     if (typeof id === 'number' || typeof id === 'string')
       this.requests.get(id)?.abort()
   }
-  async ask(id: Key, tool: string, params: unknown): Promise<boolean> {
-    const { approve, signal } = this.host
-    if (!approve || !signal || signal.aborted || this.seen.has(id)) return false
+  private async withRequest<T>(
+    id: Key,
+    send: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T | null> {
+    const { signal } = this.host
+    if (!signal || signal.aborted || this.seen.has(id)) return null
     this.seen.add(id)
     const control = new AbortController()
     this.requests.set(id, control)
     const active = AbortSignal.any([control.signal, signal])
     try {
-      const detail = JSON.stringify(params, null, 2)
-      if (!detail || detail.length > 8192 || detail === '{}') return false
-      const answer = await approve({ tool, detail }, active)
-      return answer && !active.aborted
+      const result = await send(active)
+      return active.aborted ? null : result
     } catch {
-      return false
+      return null
     } finally {
       this.requests.delete(id)
     }
   }
+  async ask(id: Key, tool: string, params: unknown): Promise<boolean> {
+    const { approve } = this.host
+    if (!approve) return false
+    return (
+      (await this.withRequest(id, async (active) => {
+        const detail = JSON.stringify(params, null, 2)
+        if (!detail || detail.length > 8192 || detail === '{}') return false
+        return approve({ tool, detail }, active)
+      })) === true
+    )
+  }
 
+  private async answers(id: Key, questions: NativeQuestions) {
+    const { askQuestions } = this.host
+    if (!askQuestions) return null
+    return this.withRequest(id, (signal) => askQuestions(questions, signal))
+  }
+  async codexInput(id: Key, params: Fields) {
+    const form = codexForm(params.questions)
+    if (!form) return { answers: {} }
+    const reply = await this.answers(id, form.questions)
+    return {
+      answers: reply
+        ? Object.fromEntries(
+            form.ids.map((key, i) => [key, { answers: reply[i] }]),
+          )
+        : {},
+    }
+  }
+  private async claudeInput(id: Key, input: Fields) {
+    const form = claudeForm(input)
+    if (!form) return
+    const reply = await this.answers(id, form.questions)
+    if (!reply) return
+    return {
+      questions: input.questions,
+      answers: Object.fromEntries(
+        form.ids.map((key, i) => [key, reply[i]!.join(', ')]),
+      ),
+    }
+  }
   async codex(id: Key, params: Fields) {
     if (
       typeof params.command !== 'string' ||
@@ -64,20 +110,27 @@ export class NativePermissions {
       : cancel
   }
   async claude(id: string, request: Fields) {
-    const allowed =
-      typeof request.tool_name === 'string' &&
-      isRecord(request.input) &&
-      (await this.ask(id, request.tool_name, request.input))
+    const input = isRecord(request.input) ? request.input : undefined
+
+    const updatedInput =
+      input && typeof request.tool_name === 'string'
+        ? await this.claudeReply(id, request.tool_name, input)
+        : undefined
 
     return {
       type: 'control_response',
       response: {
         subtype: 'success',
         request_id: id,
-        response: allowed
-          ? { behavior: 'allow', updatedInput: request.input }
+        response: updatedInput
+          ? { behavior: 'allow', updatedInput }
           : { behavior: 'deny', message: 'Permission denied' },
       },
     }
+  }
+
+  private async claudeReply(id: string, tool: string, input: Fields) {
+    if (tool === 'AskUserQuestion') return this.claudeInput(id, input)
+    return (await this.ask(id, tool, input)) ? input : undefined
   }
 }

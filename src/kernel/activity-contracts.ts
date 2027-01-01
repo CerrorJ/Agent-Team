@@ -12,6 +12,8 @@ export const executionObservationSchema = z
     model: z.string().max(200).optional(),
     source: z.enum(['reported', 'configured']).optional(),
     fallback: z.string().max(64).optional(),
+    toolLoadMs: ms,
+    missingFiles: z.array(z.string().max(64)).max(6).optional(),
     spawnMs: ms,
     handshakeMs: ms,
     sessionMs: ms,

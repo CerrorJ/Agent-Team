@@ -61,6 +61,7 @@ export const humanMcpRuntime = (run: Run): TrustedAppTools | undefined => {
       ELECTRON_RUN_AS_NODE: '1',
       NODE_OPTIONS: '',
       WEFTPILOT_QUERY: '',
+      WEFTPILOT_TOOL_TIMING: '',
       WEFTPILOT_MODEL_SECRET: '',
       ANTHROPIC_API_KEY: '',
       ANTHROPIC_AUTH_TOKEN: '',

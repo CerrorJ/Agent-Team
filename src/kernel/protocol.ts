@@ -19,6 +19,10 @@ export * from './preflight-contracts.js'
 export * from './business-contracts.js'
 export * from './project-contracts.js'
 export * from './activity-contracts.js'
+export type {
+  NativeRequest,
+  NativeResolve,
+} from './native-request-contracts.js'
 export * from './product-contracts.js'
 export * from './role-contracts.js'
 export * from './workspace-contracts.js'
@@ -43,7 +47,7 @@ export * from './integration-contracts.js'
 export * from './attachment-contracts.js'
 
 export { PROTOCOL_VERSION }
-export const KERNEL_VERSION = '0.33.0'
+export const KERNEL_VERSION = '0.34.0'
 export const DATA_SCHEMA_VERSION = 24
 
 /** 私有连接也必须校验输入；业务操作使用版本化命令，不接受任意 shell 或文件访问。 */

@@ -12,7 +12,12 @@ export type ScheduleQuery = z.infer<typeof querySchema>
 export const querySchedule = (
   endpoint: string,
   input: ScheduleQuery,
-): Promise<string> =>
+): Promise<string> => send(endpoint, JSON.stringify(input))
+
+export const reportToolLoad = (endpoint: string, ms: number) =>
+  send(endpoint, 'ready ' + ms)
+
+const send = (endpoint: string, text: string): Promise<string> =>
   new Promise((resolve, reject) => {
     const [key, address] = endpoint.split(' ')
     if (!key || !address) return reject(new Error('查询通道无效'))
@@ -25,9 +30,7 @@ export const querySchedule = (
 
     socket.setTimeout(3000, failed)
     socket.on('error', failed)
-    socket.once('connect', () =>
-      socket.write(key + ' ' + JSON.stringify(input) + '\n'),
-    )
+    socket.once('connect', () => socket.write(key + ' ' + text + '\n'))
     let result = ''
     socket.setEncoding('utf8')
     socket.on('data', (data) => {

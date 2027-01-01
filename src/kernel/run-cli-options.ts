@@ -1,5 +1,5 @@
 import { startObservation } from './execution-observations.js'
-import { askNative } from './native-requests.js'
+import { askNative, askQuestions } from './native-requests.js'
 import type { RunCliOptions } from '../cli/runner.js'
 import type { ProcessStopReport } from '../cli/process-stop.js'
 import type { CliEvent } from '../cli/types.js'
@@ -39,9 +39,7 @@ export const buildRunCliOptions = (input: {
   const observation = startObservation(store, run, !!sessionId)
   return {
     ...cliRuntime(runtime),
-    ...(run.nativeApproval
-      ? { approve: askNative(store, runId, segmentId) }
-      : {}),
+    ...nativeHandlers(store, run, segmentId),
     images: nativeImages(
       input.dataDirectory,
       run,
@@ -77,6 +75,14 @@ export const buildRunCliOptions = (input: {
   }
 }
 
+const nativeHandlers = (store: WorkspaceStore, run: Run, segmentId: string) =>
+  run.nativeApproval
+    ? {
+        approve: askNative(store, run.id, segmentId),
+        askQuestions: askQuestions(store, run.id, segmentId),
+      }
+    : {}
+
 const segmentPrompt = (input: Parameters<typeof buildRunCliOptions>[0]) => {
   const { run, store } = input
   return (
@@ -87,7 +93,7 @@ const segmentPrompt = (input: Parameters<typeof buildRunCliOptions>[0]) => {
     (input.runtime.queryEnv?.WEFTPILOT_QUERY
       ? '\n查看本项目计划或运行记录优先用宿主的 schedule_query，可继续本轮。变更仍用 schedule_manage。'
       : '') +
-    runSkillContext(run)
+    runSkillContext(run, store)
   )
 }
 

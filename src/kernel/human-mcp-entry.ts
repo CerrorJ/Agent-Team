@@ -1,4 +1,4 @@
-import { querySchedule } from './schedule-query-client.js'
+import { reportToolLoad, querySchedule } from './schedule-query-client.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -198,3 +198,10 @@ const specProblem = (request: SpecRequest): string | undefined => {
 }
 
 await server.connect(new StdioServerTransport())
+
+// 子进程启动到内核工具注册完成的实际时长，不包含模型等待或其他第三方服务。
+const timing = process.env.WEFTPILOT_TOOL_TIMING
+if (timing)
+  void reportToolLoad(timing, Math.round(process.uptime() * 1000)).catch(
+    () => undefined,
+  )

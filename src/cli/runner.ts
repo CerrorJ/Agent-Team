@@ -17,6 +17,7 @@ export { ProviderCliError } from './provider-attempts.js'
 
 export interface RunCliOptions {
   observe?: (event: import('./interactive.js').Observation) => void
+  askQuestions?: import('./native-questions.js').AskQuestions
   approve?: import('./interactive.js').NativePrompt
   images?: readonly import('./interactive.js').InputImage[]
   environment?: 'inherit' | 'isolated'

@@ -70,6 +70,7 @@ export type Observation =
   | { kind: 'worker'; id: string; state: 'running' | 'ended' }
 export interface ConnectionHost {
   observe?: ((event: Observation) => void) | undefined
+  askQuestions?: import('./native-questions.js').AskQuestions | undefined
   approve?: NativePrompt | undefined
   signal?: AbortSignal
   write(line: string): void
