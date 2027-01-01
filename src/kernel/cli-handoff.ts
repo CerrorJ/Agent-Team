@@ -98,7 +98,7 @@ export const prepareHandoff = (
   run: Run,
   root: string,
 ) => {
-  if (run.continuation || run.resume?.sessionId || !run.retryOfRunId) return
+  if (!run.retryOfRunId) return
 
   const prior = store
     .list('runs', runSchema)
@@ -108,6 +108,17 @@ export const prepareHandoff = (
     return
   const log = history(store, run)
   const extra = log.length > recentLimit ? stageHistory(root, log) : undefined
+  // 原生续接仍可能引用上一段已回收的历史文件，重新提供路径即可。
+  if (run.continuation || run.resume?.sessionId)
+    return extra
+      ? {
+          extra,
+          prompt:
+            '续接时请使用本段只读历史文件，替代此前的临时路径：' +
+            extra.file +
+            '\n',
+        }
+      : undefined
   const message = latestMessage(run, prior)
   return {
     extra,

@@ -322,3 +322,95 @@ test('长交接历史可按需读取，退出后移除；原目录丢失不另�
     await f.cleanup()
   }
 })
+
+test('长交接历史在人工回答后的同 Run 续接和下一轮同 CLI 可重新读取', async () => {
+  let oldFile = ''
+
+  const readHistory = (prompt: string) => {
+    const path = prompt.match(/(?:历史文件|临时路径)：([^\n]+)/)?.[1] ?? ''
+    assert.ok(path)
+    assert.match(readFileSync(path, 'utf8'), /最早的私有测试标记/)
+    assert.notEqual(path, oldFile)
+    if (oldFile) assert.ok(!existsSync(oldFile))
+    oldFile = path
+  }
+
+  const f = await conversationFixture([
+    () => ({
+      answer: '最早的私有测试标记' + 'x'.repeat(35000),
+      sessionId: 'codex-initial',
+    }),
+    ({ prompt }) => {
+      readHistory(prompt)
+      return {
+        answer: '',
+        sessionId: 'claude-continued',
+        toolCalls: [
+          {
+            toolUseId: 'test-clarification',
+            toolName: 'request_clarification',
+            input: {
+              questions: [
+                {
+                  id: 'format',
+                  prompt: '格式？',
+                  options: [
+                    { id: 'a', label: 'A' },
+                    { id: 'b', label: 'B' },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      }
+    },
+    ({ prompt, sessionId }) => {
+      assert.equal(sessionId, 'claude-continued')
+      assert.match(prompt, /选择 A/)
+      readHistory(prompt)
+      return { answer: '已查阅', sessionId }
+    },
+    ({ prompt, sessionId }) => {
+      assert.equal(sessionId, 'claude-continued')
+      assert.match(prompt, /继续检查/)
+      readHistory(prompt)
+      return { answer: '已复查', sessionId }
+    },
+  ])
+
+  try {
+    await f.command({
+      type: 'task.updateRunInput',
+      taskId: f.first.taskId,
+      expectedVersion: (await f.task()).version,
+      cli: 'claude',
+      supplement: { id: randomUUID(), text: '接手并核对历史' },
+    })
+    const waiting = await f.next()
+    assert.equal(waiting.status, 'waiting_input')
+    const request = (await f.snapshot()).humanRequests[0]!
+    await f.command({
+      type: 'human.resolve',
+      requestId: request.id,
+      expectedVersion: request.version,
+      expectedDigest: request.digest,
+      response: {
+        decision: 'answered',
+        answers: [{ questionId: 'format', answer: '选择 A' }],
+      },
+    })
+    assert.equal((await waitForRun(f.kernel, waiting.id)).status, 'succeeded')
+    assert.ok(!existsSync(oldFile))
+    await f.command({
+      type: 'task.updateRunInput',
+      taskId: f.first.taskId,
+      expectedVersion: (await f.task()).version,
+      supplement: { id: randomUUID(), text: '继续检查' },
+    })
+    assert.equal((await f.next()).status, 'succeeded')
+    assert.ok(!existsSync(oldFile))
+  } finally {
+    await f.cleanup()
+  }
+})
