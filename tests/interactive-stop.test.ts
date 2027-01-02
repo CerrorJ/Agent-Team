@@ -10,6 +10,7 @@ import type { RunCliOptions } from '../src/cli/runner.js'
 import { executeWithLiveInput } from '../src/cli/interactive-execution.js'
 import { fakeAppServer, type ServerScript } from './helpers/fake-app-server.js'
 import { withDirectory } from './helpers/fake-codex.js'
+import { until } from './helpers/scheduler-fixture.js'
 
 const working: ServerScript = { 'turn/start': [{ started: true }] }
 
@@ -44,8 +45,9 @@ const live = async (
     limits,
   )
 
-  result.catch(() => undefined)
-  return { server, controller, states, session: await session, result }
+  // 就绪之前就已结束时直接报告原因，不再等待一个不会到来的会话。
+  const opened = await Promise.race([session, result.then(() => session)])
+  return { server, controller, states, session: opened, result }
 }
 
 const gone = (pid: number) => assert.throws(() => process.kill(pid, 0), /ESRCH/)
@@ -126,7 +128,8 @@ test('停止与正常结束同时发生：不重复终止，也不留下进程',
 
 test('超时同样先中断再终止；完成后不肯退出的进程到上限即终止，结果保留', async () => {
   await withDirectory(async (cwd) => {
-    const run = await live(cwd, working, { timeoutMs: 600 })
+    // 总时限从启动算起，须给慢机器留出启动时间，否则还没开始工作就已超时。
+    const run = await live(cwd, working, { timeoutMs: 3_000 })
     await assert.rejects(run.result, /执行超时/)
     assert.equal(run.server.calls('turn/interrupt').length, 1)
   })
@@ -161,10 +164,13 @@ test('开始之前取消：直接终止，不发中断，也不改用 exec', asy
       cwd,
       prompt: '开始',
       signal: controller.signal,
-      onProcessStart: () => setTimeout(() => controller.abort(), 200),
     })
 
-    await assert.rejects(result, /执行已取消/)
+    // 会话请求没有应答，此时确定已启动而尚未开始工作。
+    const cancelled = assert.rejects(result, /执行已取消/)
+    await until(() => server.calls('thread/start').length === 1)
+    controller.abort()
+    await cancelled
     assert.equal(server.calls('turn/interrupt').length, 0)
     assert.equal(server.execUsed(), false)
     gone(server.starts()[0]!.started!)

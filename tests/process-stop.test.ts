@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { runCli } from '../src/cli/runner.js'
 import type { CliAdapter, CliEvent } from '../src/cli/types.js'
 import type { ProcessStopReport } from '../src/cli/process-stop.js'
+import { until } from './helpers/scheduler-fixture.js'
 
 test(
   '停止等待真实父子进程结束，不把 abort 请求作为停止证据',
@@ -19,7 +20,7 @@ test(
 
     const script = `const cp=require('node:child_process'); const fs=require('node:fs');
     const child=cp.spawn(process.execPath,['-e',${JSON.stringify(childScript)}],{stdio:'ignore'});
-    fs.writeFileSync('pids.json',JSON.stringify([process.pid,child.pid]));
+    fs.writeFileSync('pids.tmp',JSON.stringify([process.pid,child.pid]));fs.renameSync('pids.tmp','pids.json');
     setInterval(()=>{},1000);`
 
     const adapter: CliAdapter = {
@@ -46,12 +47,8 @@ test(
         },
       })
 
-      for (
-        let attempt = 0;
-        attempt < 100 && !existsSync(join(cwd, 'pids.json'));
-        attempt++
-      )
-        await delay(20)
+      // 改名后才可见，读到的一定是完整内容。
+      await until(() => existsSync(join(cwd, 'pids.json')))
 
       const pids = JSON.parse(
         readFileSync(join(cwd, 'pids.json'), 'utf8'),
