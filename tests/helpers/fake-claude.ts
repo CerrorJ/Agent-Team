@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ClaudeAdapter } from '../../src/cli/claude-adapter.js'
 import type { CliAdapter } from '../../src/cli/types.js'
 import type { ServerScript } from './fake-app-server.js'
+import { readJsonLines } from './json-lines.js'
 
 interface Received {
   type?: string
@@ -43,13 +43,7 @@ export const fakeClaude = (
     }),
   }
 
-  const received = (): Received[] =>
-    existsSync(log)
-      ? readFileSync(log, 'utf8')
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line) as Received)
-      : []
+  const received = () => readJsonLines<Received>(log)
 
   return {
     adapter,

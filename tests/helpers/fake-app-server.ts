@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CodexAdapter } from '../../src/cli/codex-adapter.js'
 import type { CliAdapter } from '../../src/cli/types.js'
 import { fakeCodex, message, thread, type Step } from './fake-codex.js'
+import { readJsonLines } from './json-lines.js'
 
 /** 剧本中的一步；含义见 app-server-process.mjs。 */
 export type ServerStep = Record<string, unknown>
@@ -57,13 +58,7 @@ export const fakeAppServer = (
     }),
   }
 
-  const received = (): Received[] =>
-    existsSync(log)
-      ? readFileSync(log, 'utf8')
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line) as Received)
-      : []
+  const received = () => readJsonLines<Received>(log)
 
   return {
     adapter,
