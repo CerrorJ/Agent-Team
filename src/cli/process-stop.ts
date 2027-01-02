@@ -51,13 +51,28 @@ const confirmListedExit = async (
   return false
 }
 
-const groupExists = (pid: number): boolean => {
+/**
+ * 向进程组发送信号，只有 ESRCH 才证明进程组已不存在。macOS 上进程组只剩已退出、
+ * 尚未回收的进程时返回 EPERM，与无权终止的存活进程无法区分，由调用方继续等待。
+ */
+const groupGone = (pid: number, signal: NodeJS.Signals | 0): boolean => {
   try {
-    process.kill(-pid, 0)
-    return true
+    process.kill(-pid, signal)
+    return false
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+    return (error as NodeJS.ErrnoException).code === 'ESRCH'
   }
+}
+
+const waitForGroupExit = async (
+  pid: number,
+  attempts: number,
+): Promise<boolean> => {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (groupGone(pid, 0)) return true
+    await delay(100)
+  }
+  return false
 }
 
 /** 只终止本次创建的子进程树/进程组，不对恢复时来源不明的 PID 执行终止。 */
@@ -69,25 +84,9 @@ export const terminateCli = async (
   if (process.platform === 'win32')
     return terminateWindowsTree(child.pid, report)
   const pid = child.pid
-  try {
-    process.kill(-pid, 'SIGTERM')
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ESRCH'
-  }
-  for (let attempt = 0; attempt < 30; attempt++) {
-    if (!groupExists(pid)) return true
-    await delay(100)
-  }
-  try {
-    process.kill(-pid, 'SIGKILL')
-  } catch {
-    return !groupExists(pid)
-  }
-  for (let attempt = 0; attempt < 20; attempt++) {
-    if (!groupExists(pid)) return true
-    await delay(100)
-  }
-  return false
+  if (groupGone(pid, 'SIGTERM') || (await waitForGroupExit(pid, 30)))
+    return true
+  return groupGone(pid, 'SIGKILL') || waitForGroupExit(pid, 20)
 }
 
 const terminateWindowsTree = async (
