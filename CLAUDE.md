@@ -40,6 +40,7 @@ pnpm dev（tsx watch）/ pnpm start / pnpm build
 - Codex 的 MCP 工具读不到传给 Codex 的环境变量 → 启动 MCP 时只保留少数系统变量 → 在 MCP 配置的 `env_vars` 里列出变量名
 - 本机测试全过、Windows CI 上文件内容断言失败（`\r\n` 对 `\n`） → Git for Windows 默认开启 `core.autocrlf`，检出时改写换行 → 临时仓库在 `.git/info/attributes` 写 `* -text`；本机用 `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=true pnpm test` 重现，这种注入会盖过仓库级配置，所以写 `core.autocrlf=false` 验证不了
 - 本机测试全过、Windows CI 报 `GIT_IDENTITY_REQUIRED` → CI 机器没有 Git 全局身份，macOS 会用主机名自动补一个，所以只在 Windows 失败 → 测试仓库自己写 `user.name`、`user.email`；本机用 `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null` 加 `user.useConfigOnly=true` 重现
+- macOS 上 CLI 启动即退出后报 `STATE_UNCERTAIN` → 进程组只剩尚未回收的僵尸进程时，`kill(-pid)` 返回 `EPERM` 而不是 `ESRCH`，无权终止的存活进程也返回 `EPERM` → 不能凭 `EPERM` 下结论，限时轮询到 `ESRCH` 才算已结束；测试里同步阻塞到 `ps` 状态为 Z 可稳定重现
 
 <!-- OPENWIKI:START -->
 
